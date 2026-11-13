@@ -28,3 +28,4 @@ export * from './listen/grade';
 export * from './listen/latency';
 export * from './listen/wav';
 export * from './listen/rate';
+export * from './practice/progress';

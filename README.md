@@ -33,6 +33,10 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   click, or evenness without it), notes (in the key, skips and repeats) and tone, with what to work on and every note
   on a timeline; a one-time calibration measures the speaker-to-microphone delay. Takes count as practice. All the
   listening happens in the browser.
+- **Progress**: today against your daily goal, your streak, the last 7 days, all-time practice and the average take
+  score; minutes per day for 30 days with the goal line; a 26-week practice calendar; every exercise and piece with
+  its tempo and score over time (and the book's marked speed); time per book; the grade book's speed targets; and
+  every session (delete with Undo, export and import as JSON).
 - **Accounts**: sign in with a username or email and password, or Google. Each person's pieces, books, practice log
   and recordings are their own. A profile page (name, email, instrument, level, about you, password, Google link) and,
   for admins, an Accounts page (roles, special features, turn an account off, one-time passwords, remove). Admins can

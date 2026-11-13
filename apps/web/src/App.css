@@ -23,6 +23,11 @@
   all: unset; box-sizing: border-box; padding: 10px; min-height: 40px; border-radius: 8px; cursor: pointer; color: var(--ink);
 }
 .um-pop a:hover, .um-pop button:hover, .um-pop a:focus-visible, .um-pop button:focus-visible { background: var(--accent-soft); }
+.um-pop .narrow-only { display: none; }
+@media (max-width: 600px) {
+  .nav .wide-only { display: none; }
+  .um-pop .narrow-only { display: block; }
+}
 @media (max-width: 520px) {
   .topbar-in { gap: 4px; }
   .brand-name { display: none; }

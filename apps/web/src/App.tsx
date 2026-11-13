@@ -12,6 +12,7 @@ import LoginPage from './pages/LoginPage';
 import PiecePage from './pages/PiecePage';
 import PracticePage from './pages/PracticePage';
 import ProfilePage from './pages/ProfilePage';
+import ProgressPage from './pages/ProgressPage';
 import RecordingsPage from './pages/RecordingsPage';
 import './App.css';
 
@@ -43,7 +44,12 @@ export default function App() {
                 Pieces
               </NavLink>
               <NavLink to="/practice">Practice</NavLink>
-              {user.features.includes('rate_pieces') && <NavLink to="/recordings">Recordings</NavLink>}
+              <NavLink to="/progress">Progress</NavLink>
+              {user.features.includes('rate_pieces') && (
+                <NavLink to="/recordings" className={({ isActive }) => 'wide-only' + (isActive ? ' active' : '')}>
+                  Recordings
+                </NavLink>
+              )}
             </nav>
           )}
           {user && <UserMenu me={user} />}
@@ -64,6 +70,7 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/pieces/:id" element={<PiecePage />} />
             <Route path="/practice" element={<PracticePage />} />
+            <Route path="/progress" element={<ProgressPage />} />
             <Route path="/recordings" element={<RecordingsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             {user.role === 'admin' && <Route path="/admin" element={<AdminPage />} />}
@@ -128,6 +135,11 @@ function UserMenu({ me }: { me: Me }) {
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)}>
             Profile
           </Link>
+          {me.features.includes('rate_pieces') && (
+            <Link role="menuitem" className="narrow-only" to="/recordings" onClick={() => setOpen(false)}>
+              My recordings
+            </Link>
+          )}
           {me.role === 'admin' && (
             <Link role="menuitem" to="/admin" onClick={() => setOpen(false)}>
               Accounts (admin)
