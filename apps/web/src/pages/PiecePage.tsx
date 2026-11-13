@@ -112,7 +112,7 @@ function Problem({ text }: { text: string }) {
   return (
     <section className="card">
       <p className="error">{text}</p>
-      <Link to="/">Back to your pieces</Link>
+      <Link to="/pieces">Back to your pieces</Link>
     </section>
   );
 }

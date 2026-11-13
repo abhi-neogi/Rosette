@@ -30,7 +30,7 @@ export default function LibraryDrawer({ currentId, onClose }: { currentId: strin
     >
       <div className="ld-head">
         <h2>Your pieces</h2>
-        <Link to="/" className="btn sm" onClick={onClose}>
+        <Link to="/pieces" className="btn sm" onClick={onClose}>
           Add a piece
         </Link>
         <button className="btn sm" onClick={onClose} aria-label="Close">

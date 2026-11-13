@@ -1,0 +1,8 @@
+.drop { border-style: dashed; text-align: left; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop h1 { margin: 0 0 8px; font-size: 28px; }
+.drop p { margin: 0 0 16px; }
+.pieces h2 { font: 500 13px var(--font-mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 28px 0 8px; }
+.pieces .piecelist { margin-top: 8px; }
+@media (hover: none) { .hide-touch { display: none; } }
+.home-more { margin: 12px 0 0; } .home-more a { color: var(--accent); }

@@ -311,7 +311,7 @@ export default function SplitBookPage() {
                   {running ? 'Adding…' : `Add ${todoCount || ''} to library`}
                 </button>
                 {ranged.some((p) => p.status === 'done') && !running && (
-                  <Link className="btn sm" to="/">
+                  <Link className="btn sm" to="/pieces">
                     Go to my pieces →
                   </Link>
                 )}

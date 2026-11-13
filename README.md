@@ -8,6 +8,13 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
 
 ## What it does today
 
+- **Landing page** for visitors: six strings to brush or tap (they sound), search, the greats of the classical guitar
+  (Sor, Giuliani, Tárrega, Barrios, Villa-Lobos, Segovia, Presti, Bream) with their lifetimes, and how it works.
+- **Home** once signed in: today's practice against your goal and your streak, the piece and exercise you were on,
+  quick ways in, recent pieces, and a great of the guitar each day. Your library is under **Pieces**.
+- **Guitar guide** (open to everyone): setup and posture, tuning (strings to hear), reading guitar music, both hands,
+  tone colours, terms (filterable), an interactive fretboard with a note quiz, practising well, and a repertoire ladder
+  that searches IMSLP.
 - **Sheet music to tab**: upload a PDF, a photo or a MusicXML file. A PDF is read in the background three times at
   different resolutions; the app keeps the best version of each bar, repairs common recognition mistakes (triplet
   marks left out, invented time signatures, short voices) and marks bars that still look doubtful (⚠).

@@ -36,3 +36,8 @@
   .nav { gap: 0; }
   .nav a { padding: 8px 9px; font-size: 15px; }
 }
+
+.nav.out { align-items: center; }
+.nav .nav-cta { margin-left: 6px; text-decoration: none; color: var(--accent-ink); }
+.foot-links { margin: 0 0 6px; }
+.foot-links a { color: var(--accent); }

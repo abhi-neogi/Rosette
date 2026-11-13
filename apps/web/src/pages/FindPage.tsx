@@ -187,7 +187,7 @@ export default function FindPage() {
               {artist && !composers.length
                 ? `“${artist}” wasn’t found on IMSLP. It only has music that’s out of copyright, so many composers of the last hundred years aren’t there.`
                 : `Nothing found${guitar ? ' for guitar: try unticking “Guitar music only”, or other words' : ': try other words'}. A piece still under copyright won’t be there.`}{' '}
-              If you own a copy of the score, you can <Link to="/">add it to your library</Link>; it stays private to you.
+              If you own a copy of the score, you can <Link to="/pieces">add it to your library</Link>; it stays private to you.
             </p>
           ) : (
             <>
