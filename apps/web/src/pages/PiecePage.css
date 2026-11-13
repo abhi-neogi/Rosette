@@ -66,7 +66,7 @@
   .saved { margin-left: 0; }
 }
 @media print {
-  .topbar, .controls, .playerbar, .toast, .credits, .piece-head p, .title-row .btn { display: none !important; }
+  .topbar, .controls, .playerbar, .toast, .credits, .piece-head p, .title-row .btn, .libb { display: none !important; }
   body { background: #fff; padding: 0; }
   .workspace { padding: 0; }
 }
@@ -80,3 +80,13 @@
 .playerbar .rateb.on, .playerbar .perfb.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
 #ratePanel, #perfPanel { scroll-margin-top: 70px; }
 @media (max-width: 1100px) { .playerbar .pb-label { display: none; } .playerbar .rateb, .playerbar .perfb { width: 40px; padding: 0; } }
+
+/* the library: easy to find, first in the header */
+.libb {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); font: 600 14px var(--font-body);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.libb:hover { filter: brightness(1.06); }
+.libb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.libb + h1 { margin-left: 4px; }
