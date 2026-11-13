@@ -1,6 +1,6 @@
 .practice header h1 { margin: 2px 0 4px; font-size: 28px; }
 .practice header p { margin: 0 0 16px; }
-.pr-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.pr-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 900px) { .pr-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
 .pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .practice .card h2 { font: 500 13px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
@@ -79,3 +79,6 @@
 .ex-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--muted); margin-top: 10px; }
 .ex-meta b { color: var(--ink); font-weight: 500; }
 .practice input[type='number'] { width: 76px; }
+
+.takes { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.takes li { display: grid; grid-template-columns: 3ch 1fr 1fr auto; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }

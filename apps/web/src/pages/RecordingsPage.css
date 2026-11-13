@@ -1,0 +1,43 @@
+.recordings header { margin-bottom: 16px; }
+.recordings h1 { font: 600 34px var(--font-display); margin: 4px 0; }
+.rc-tools { margin-bottom: 16px; }
+.rc-tools select { min-height: 36px; }
+.rc-count { margin-left: auto; }
+.rc-empty { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); padding: 28px; text-align: center; color: var(--muted); }
+.rc-empty b { color: var(--ink); }
+.rc-group { margin-bottom: 24px; }
+.rc-ghead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 18px; margin-bottom: 10px; }
+.rc-ghead h2 { font: 500 24px var(--font-display); margin: 0; }
+.rc-ghead a { margin-left: auto; color: var(--accent); text-decoration: none; }
+.rc-trend { width: 150px; height: 34px; display: block; }
+.rc-trend polyline { fill: none; stroke: var(--accent); stroke-width: 2; }
+.rc-trend circle { fill: var(--accent); }
+.rc-list { display: flex; flex-direction: column; gap: 10px; }
+.rc-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; align-items: center;
+}
+.rc-badge { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font: 700 20px var(--font-mono); color: #fff; background: var(--muted); }
+.rc-badge.good { background: var(--good); }
+.rc-badge.fair { background: var(--fair); }
+.rc-badge.poor { background: var(--bad); }
+@media (prefers-color-scheme: dark) { .rc-badge { color: #14110d; } }
+.rc-nm { font-weight: 600; }
+.rc-edit { all: unset; cursor: pointer; color: var(--muted); margin-left: 8px; padding: 0 4px; }
+.rc-edit:hover, .rc-edit:focus-visible { color: var(--accent); }
+.rc-rename { font: inherit; font-weight: 600; width: min(320px, 100%); min-height: 34px; }
+.rc-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.rc-acts a.btn { text-decoration: none; }
+.btn.danger { color: var(--bad); }
+.rc-wide { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 8px; }
+.rc-wide audio { width: 100%; max-width: 520px; height: 36px; }
+.rc-strip { display: flex; flex-wrap: wrap; gap: 2px; }
+.rc-strip i { display: block; width: 12px; height: 8px; border-radius: 2px; }
+.rc-wide ul { margin: 6px 0 0; padding-left: 18px; }
+.rc-wide li { margin-bottom: 4px; }
+.rc-foot { margin: 20px 0 40px; }
+@media (max-width: 700px) {
+  .rc-card { grid-template-columns: auto minmax(0, 1fr); }
+  .rc-acts { grid-column: 1 / -1; justify-content: flex-start; }
+  .rc-wide { grid-column: 1 / -1; }
+}

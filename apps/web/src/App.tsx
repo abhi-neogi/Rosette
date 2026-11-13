@@ -4,9 +4,12 @@ import Toaster from './components/Toaster';
 import HomePage from './pages/HomePage';
 import PiecePage from './pages/PiecePage';
 import PracticePage from './pages/PracticePage';
+import RecordingsPage from './pages/RecordingsPage';
+import { useMe } from './api/recordings';
 import './App.css';
 
 export default function App() {
+  const me = useMe();
   return (
     <>
       <header className="topbar">
@@ -20,6 +23,7 @@ export default function App() {
               Pieces
             </NavLink>
             <NavLink to="/practice">Practice</NavLink>
+            {me.data?.features.includes('rate_pieces') && <NavLink to="/recordings">Recordings</NavLink>}
           </nav>
         </div>
       </header>
@@ -28,6 +32,7 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/pieces/:id" element={<PiecePage />} />
           <Route path="/practice" element={<PracticePage />} />
+          <Route path="/recordings" element={<RecordingsPage />} />
           <Route path="*" element={<p>Page not found. <Link to="/">Go home</Link></p>} />
         </Routes>
       </main>

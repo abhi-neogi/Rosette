@@ -11,6 +11,7 @@
   --accent-soft: #f6e3d6;
   --bad: #b3261e;
   --good: #2e7d4f;
+  --fair: #b7791f;
   --paper: #fffcf6;
   --paper-ink: #1d1a16;
   --radius: 12px;
@@ -32,6 +33,7 @@
     --accent-soft: #3b271d;
     --bad: #f2867d;
     --good: #7fd19b;
+    --fair: #e0b04a;
     color-scheme: dark;
   }
 }
@@ -105,3 +107,8 @@ select, input[type='number'], input[type='text'] {
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* how a bar or a take went, in rated takes */
+.rate-good { fill: var(--good); background: var(--good); }
+.rate-fair { fill: var(--fair); background: var(--fair); }
+.rate-poor { fill: var(--bad); background: var(--bad); }

@@ -109,3 +109,26 @@ class Book(Base):
     created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
     updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
     deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Recording(Base):
+    """A take saved from Record & rate: the audio (a WAV in the blob store) and how it was rated. `meta` holds the
+    rating as the app shows it (scores, bar by bar, pointers, tempo, bars played); the columns are what lists
+    and filters use."""
+
+    __tablename__ = "recordings"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    piece_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(120), default="")
+    audio_key: Mapped[str] = mapped_column(String(400))
+    size: Mapped[int] = mapped_column(Integer)
+    duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    overall: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    meta: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    __table_args__ = (Index("ix_recordings_user_piece", "user_id", "piece_id"),)

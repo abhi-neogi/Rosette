@@ -29,6 +29,18 @@ export interface PlayRequest {
   practice?: boolean;
   /** in practice: the notes, the click only, or both (notes a little softer) */
   practiceSound?: 'notes' | 'click' | 'both';
+  /** recording a take to rate: the click only (the notes would get into the microphone), in strict time,
+   * once through to quarter `qTo`, no loop */
+  rec?: { qTo: number };
+  /** the music reached its end (not called when stopped) */
+  onFinished?(): void;
+}
+
+/** When a run started: the audio time `t0` of score position `start` (quarters), at `spq` seconds per quarter. */
+export interface RunTiming {
+  t0: number;
+  start: number;
+  spq: number;
 }
 
 export interface PlayerSnapshot {
@@ -53,6 +65,9 @@ export class Player {
   private posAt: ((e: number) => number) | null = null;
   private t0 = 0;
   private startBar = 0;
+  /** while recording: the audio time of every click, and the run's timing */
+  clickLog: number[] | null = null;
+  timing: RunTiming | null = null;
   snapshot: PlayerSnapshot = { state: 'idle', bar: null, countingIn: false, practice: false };
 
   /** For React's useSyncExternalStore. */
@@ -100,7 +115,9 @@ export class Player {
     const actx = this.actx;
     const voice = guitarVoice(actx);
     this.update({ state: 'loading', practice: !!o.practice });
+    if (o.rec) o = { ...o, practice: true, practiceSound: 'click', loop: null, countIn: true };
     const sound = o.practice ? (o.practiceSound ?? 'both') : 'notes';
+    this.clickLog = o.rec ? [] : null;
     if (!o.synth && sound !== 'click') await voice.load(o.parts.flatMap((p) => p.notes.filter((n) => !n.deleted).map((n) => n.midi)));
     if (run !== this.run) return;
 
@@ -119,7 +136,7 @@ export class Player {
       start = M.start;
     const loopA = lp ? ms[lp.a].start : 0,
       loopB = lp ? ms[lp.b].start + ms[lp.b].length : 0;
-    const endT = lp ? loopB : Math.max(...all.filter((n) => n.end > start + 1e-6).map((n) => n.end), start);
+    const endT = o.rec ? o.rec.qTo : lp ? loopB : Math.max(...all.filter((n) => n.end > start + 1e-6).map((n) => n.end), start);
     if (!all.some((n) => n.end > start + 1e-6 && n.start < endT - 1e-6)) return this.stop();
 
     // optional count-in. A pickup bar (shorter than the time signature, before the first full bar) comes in
@@ -135,6 +152,7 @@ export class Player {
       this.click(actx, tClick + b * beatQ * spq, Math.abs(toDownbeat / full - Math.round(toDownbeat / full)) < 1e-6);
     }
     const t0 = (this.t0 = tClick + lead * spq);
+    this.timing = { t0, start, spq };
 
     // play the music from quarter `from` to `to`, starting at audio time `at`
     const span = (from: number, to: number, at: number) => {
@@ -202,7 +220,11 @@ export class Player {
       if (run !== this.run) return;
       queuePasses();
       const e = actx.currentTime - t0;
-      if (!lp && e > first + 0.2 * spq) return this.stop();
+      if (!lp && e > first + 0.2 * spq) {
+        this.stop();
+        o.onFinished?.();
+        return;
+      }
       if (e < 0) {
         this.update({ countingIn: true, bar: null });
       } else {
@@ -223,6 +245,7 @@ export class Player {
   }
 
   private click(actx: AudioContext, t: number, accent: boolean, level = 1) {
+    this.clickLog?.push(t);
     const o = actx.createOscillator(),
       g = actx.createGain();
     o.type = 'square';
@@ -234,6 +257,12 @@ export class Player {
     o.start(t);
     o.stop(t + 0.07);
     this.sources.push(o);
+  }
+
+  /** The audio clock (for recording against it). */
+  get context(): AudioContext {
+    this.actx ??= new AudioContext({ latencyHint: 'interactive' });
+    return this.actx;
   }
 
   stop() {

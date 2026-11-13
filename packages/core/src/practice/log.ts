@@ -13,6 +13,10 @@ export interface Take {
   withClick?: boolean;
   timingMean?: number | null;
   top?: string[];
+  /** a take of a piece: the bars played, and the saved recording */
+  piece?: boolean;
+  bars?: string;
+  recId?: string;
 }
 
 export interface PracticeSession {

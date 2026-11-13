@@ -6,3 +6,9 @@
 .nav { margin-left: auto; display: flex; gap: 4px; }
 .nav a { padding: 8px 12px; min-height: 40px; display: inline-flex; align-items: center; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 500; }
 .nav a.active { background: var(--accent-soft); color: var(--ink); }
+@media (max-width: 420px) {
+  .topbar-in { gap: 6px; }
+  .brand { font-size: 18px; }
+  .nav { gap: 0; }
+  .nav a { padding: 8px 9px; font-size: 15px; }
+}

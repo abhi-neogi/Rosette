@@ -14,6 +14,9 @@ piece, and the daily goal. Sessions already imported (same id) are skipped.
 Then its practice books (books/ with books.json): each PDF with its title, short name, page count, built-in
 exercise list and the user's own exercises, keeping its id (so practice log entries for "segovia" still match).
 Books already imported (same id) are skipped.
+
+Then its saved recordings (recordings/: a WAV and its rating each), linked to the imported pieces, keeping their
+ids. Recordings already imported are skipped; removed ones (recordings/_removed) are left out.
 """
 
 import argparse
@@ -28,7 +31,7 @@ from sqlalchemy import select
 from ..auth import LOCAL_USER
 from ..config import Settings, get_settings
 from ..db import Database, migrate
-from ..models import Book, Piece, PracticeSession, UserPrefs, new_id, now_ms
+from ..models import Book, Piece, PracticeSession, Recording, UserPrefs, new_id, now_ms
 from ..storage import BlobStore, open_blob_store
 
 SCORE_TYPES = {".mxl": "application/vnd.recordare.musicxml", ".musicxml": "application/xml", ".xml": "application/xml"}
@@ -44,6 +47,8 @@ class Report:
     sessions_linked: int = 0  # sessions on the Tabs page linked to an imported piece
     books: list[str] = field(default_factory=list)
     books_skipped: int = 0
+    recordings: int = 0
+    recordings_skipped: int = 0
 
 
 def _int(v) -> int | None:
@@ -134,6 +139,7 @@ def import_library(old_root: Path, settings: Settings, user_id: str = LOCAL_USER
                 rep.problems.append(f"{folder.name}: {e}")
         import_log(Path(old_root).expanduser(), s, user_id, apply, rep)
         import_books(Path(old_root).expanduser(), s, blobs, user_id, apply, rep)
+        import_recordings(Path(old_root).expanduser(), s, blobs, user_id, apply, rep)
     db.engine.dispose()
     return rep
 
@@ -234,6 +240,58 @@ def import_books(root: Path, s, blobs: BlobStore, user_id: str, apply: bool, rep
         s.commit()
 
 
+def import_recordings(root: Path, s, blobs: BlobStore, user_id: str, apply: bool, rep: Report) -> None:
+    from ..api.recordings import REC_ID, RecordingMeta, clean_meta, is_wav
+
+    folder = root / "recordings"
+    if not folder.is_dir():
+        return
+    # the old app named pieces by their folder; imported pieces remember it
+    by_folder = {
+        (p.source or {}).get("folder"): p.id
+        for p in s.scalars(select(Piece).where(Piece.user_id == user_id, Piece.deleted_at.is_(None)))
+    }
+    for meta_file in sorted(folder.glob("*.json")):
+        rid, wav = meta_file.stem, meta_file.with_suffix(".wav")
+        try:
+            old = json.loads(meta_file.read_text())
+            if not REC_ID.match(rid) or not wav.is_file():
+                rep.problems.append(f"recording {rid}: audio missing")
+                continue
+            if s.get(Recording, (user_id, rid)):
+                rep.recordings_skipped += 1
+                continue
+            data = wav.read_bytes()
+            if not is_wav(data):
+                rep.problems.append(f"recording {rid}: not a WAV file")
+                continue
+            m = RecordingMeta.model_validate({**old, "pieceId": None})
+            rep.recordings += 1
+            if not apply:
+                continue
+            key = f"users/{user_id}/recordings/{rid}.wav"
+            blobs.put(key, data, "audio/wav")
+            s.add(
+                Recording(
+                    user_id=user_id,
+                    id=rid,
+                    piece_id=by_folder.get(old.get("pieceId")),
+                    title=m.title.strip() or "Recording",
+                    name=m.name.strip(),
+                    audio_key=key,
+                    size=len(data),
+                    duration=m.duration,
+                    overall=m.scores.overall if m.scores else None,
+                    meta=clean_meta(m),
+                    created_at=_int(old.get("created")) or now_ms(),
+                )
+            )
+        except Exception as e:
+            rep.problems.append(f"recording {rid}: {e}")
+    if apply:
+        s.commit()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("old_root", type=Path, help="the SheetMusicHelper folder")
@@ -260,7 +318,12 @@ def main(argv: list[str] | None = None) -> int:
             + (": " + ", ".join(rep.books) if rep.books else "")
             + (f"; {rep.books_skipped} already in Rosette" if rep.books_skipped else "")
         )
-    if not args.apply and (rep.imported or rep.sessions or rep.books):
+    if rep.recordings or rep.recordings_skipped:
+        print(
+            f"{verb} {rep.recordings} recordings"
+            + (f"; {rep.recordings_skipped} already in Rosette" if rep.recordings_skipped else "")
+        )
+    if not args.apply and (rep.imported or rep.sessions or rep.books or rep.recordings):
         print("Run again with --apply to import them.")
     return 1 if rep.problems else 0
 

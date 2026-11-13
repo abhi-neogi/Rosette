@@ -44,6 +44,8 @@ interface Props {
   selected: string | null;
   onBar(action: BarAction, bar: number): void;
   onNote(id: string, el: Element): void;
+  /** a rated take: how each bar went (a coloured strip above it) */
+  rating?: Map<number, 'good' | 'fair' | 'poor'> | null;
 }
 
 interface Placed {
@@ -59,7 +61,7 @@ const key = (e: React.KeyboardEvent, fn: () => void) => {
   }
 };
 
-function TabView({ part, solution, width, showFingers, player, customBars, loop, selected, onBar, onNote }: Props) {
+function TabView({ part, solution, width, showFingers, player, customBars, loop, selected, onBar, onNote, rating }: Props) {
   const W = Math.max(300, Math.floor(width));
   const bars = useMemo(() => layoutBars(part, solution), [part, solution]);
   const systems = useMemo(() => packSystems(bars.map((b) => b.width), W, CLEF_W + 6), [bars, W]);
@@ -85,6 +87,13 @@ function TabView({ part, solution, width, showFingers, player, customBars, loop,
       const X0 = x0;
       const sx = (t: number) => X0 + (B.xs.get(timeKey(t)) ?? 0) * scale;
       if (loop && mi >= loop.a && mi <= loop.b) shades.push(<rect key={'l' + mi} className="loopbg" x={X0} y={TOP - 12} width={mw} height={SYS_H - TOP + 6} />);
+      const level = rating?.get(mi);
+      if (level)
+        shades.push(
+          <rect key={'r' + mi} className={'rate-' + level} x={X0 + 2} y={TOP - 15} width={Math.max(4, mw - 4)} height={4} rx={2}>
+            <title>{`Bar ${B.m.number}: ${level === 'good' ? 'good' : level === 'fair' ? 'check' : 'work on it'}`}</title>
+          </rect>,
+        );
       const el = (
         <Bar
           key={mi}

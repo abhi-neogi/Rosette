@@ -15,6 +15,7 @@ import {
   bookExercises,
   hasQualityChoice,
   itemLabel,
+  pitchClasses,
   fmtClock,
   fmtMinutes,
   nextBeatState,
@@ -39,6 +40,7 @@ import { Metronome, type ClickSound, type Tick } from '../audio/metronome';
 import BookViewer from '../components/BookViewer';
 import BooksDialog, { type BooksView } from '../components/BooksDialog';
 import Generator from '../components/Generator';
+import RecordTake, { type TakeContext } from '../components/RecordTake';
 import { toast } from '../components/Toaster';
 import { usePracticeTimer } from '../hooks/usePracticeTimer';
 import { usePref } from '../hooks/usePref';
@@ -100,7 +102,9 @@ export default function PracticePage() {
   M.volume = prefs.volume / 100;
   M.subVolume = prefs.subVolume / 100;
   M.countInBars = prefs.countIn;
-  M.trainer = prefs.trainer;
+  // the speed trainer waits while a take is recorded (the rating needs one tempo)
+  const [recording, setRecording] = useState(false);
+  M.trainer = recording ? { ...prefs.trainer, on: false } : prefs.trainer;
 
   const setBpm = (v: number) => {
     const b = clampBpm(v);
@@ -280,6 +284,15 @@ export default function PracticePage() {
     addEventListener('keydown', h);
     return () => removeEventListener('keydown', h);
   }, []);
+
+  // for rating a take: what's being played, its notes and right-hand pattern
+  const takeContext = (): TakeContext => {
+    const e = exercise;
+    if (ex.id === 'piece' && !book) return { label: piece?.title ?? 'Take', kind: 'study' };
+    if (e?.gen) return { label: genEx?.label ?? 'Take', kind: genEx?.kind, pitchClasses: genEx?.pcs ?? null, rh: ex.rh };
+    if (!e) return { label: 'Take' };
+    return { label: sessionInfo?.title ?? e.title, kind: e.kind, pitchClasses: pitchClasses(e, exKeyOf(e), ex.quality), rh: sessionInfo?.rh ?? null };
+  };
 
   const s = timer.session;
   const day = today(log, s);
@@ -660,6 +673,21 @@ export default function PracticePage() {
               </span>
             </div>
 
+            {s && s.takes.length > 0 && (
+              <ol className="takes small" aria-label="Rated takes">
+                {s.takes.map((t, i) => (
+                  <li key={t.t}>
+                    <span>#{i + 1}</span>
+                    <span>{t.bpm ? t.bpm + ' BPM' : 'free tempo'}</span>
+                    <span>
+                      score <b>{t.score}</b>
+                    </span>
+                    <span className="muted">{new Date(t.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+
             <div className="today">
               <div className="today-head">
                 <span>Today</span>
@@ -692,6 +720,19 @@ export default function PracticePage() {
               </ul>
             </div>
           </section>
+
+          <RecordTake
+            M={M}
+            context={takeContext}
+            onTake={(t) => {
+              timer.addTake(t);
+              setLog((l) => [...l]);
+            }}
+            onRecording={(on) => {
+              setRecording(on);
+              timer.hold('recording', on);
+            }}
+          />
         </div>
       </div>
 

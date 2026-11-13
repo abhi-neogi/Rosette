@@ -20,6 +20,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 
+import { useMe } from '../api/recordings';
 import { getEdits, getPiece, getScoreFiles, rereadPiece, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
 import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
@@ -34,6 +35,7 @@ import { useWidth } from '../hooks/useWidth';
 import './PiecePage.css';
 
 const SheetView = lazy(() => import('../components/SheetView'));
+const RatePanel = lazy(() => import('../components/RatePanel'));
 
 /** A piece's files read into a score: for a PDF, the best version of each bar across its readings. */
 async function loadScore(p: Piece): Promise<{ score: Score; xml: string; edits: PieceEdits | null }> {
@@ -147,6 +149,9 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [library, setLibrary] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [rating, setRating] = useState<Map<number, 'good' | 'fair' | 'poor'> | null>(null);
+  const canRate = !!useMe().data?.features.includes('rate_pieces');
   const qc = useQueryClient();
   const bpm = settings.bpm;
   const setBpm = (v: number) => ed.set({ bpm: Math.max(20, Math.min(300, Math.round(v) || 80)) });
@@ -179,6 +184,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const say = useCallback((text: string) => toast(text), []);
 
   const ms = part.measures;
+  useEffect(() => setRating(null), [part]); // another part, or the piece changed
   const loop = loopOn ? { a: fromBar, b: Math.max(fromBar, Math.min(ms.length - 1, loopTo)) } : null;
 
   // the first time a piece opens: record it, and take the title and composer from the score if it has them
@@ -393,6 +399,11 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             <button className="btn sm" onClick={() => setLibrary(true)} title="Your pieces (O)">
               ☰ Library
             </button>
+            {canRate && (
+              <button className={'btn sm' + (rateOpen ? ' on' : '')} aria-expanded={rateOpen} onClick={() => setRateOpen(!rateOpen)} title="Record yourself playing and get rated against the score">
+                ★ Record & rate
+              </button>
+            )}
           </div>
         )}
         <p className="muted small">
@@ -609,6 +620,35 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
         </div>
       </section>
 
+      {canRate && rateOpen && (
+        <Suspense fallback={<p className="muted">Loading Record & rate…</p>}>
+          <RatePanel
+            part={part}
+            pieceId={piece.id}
+            title={title}
+            composer={piece.composer || score.composer || ''}
+            partName={score.parts.length > 1 ? (part.display ?? '') : ''}
+            player={player}
+            request={(bar) => request(bar, null, true, true)}
+            bpm={bpm}
+            markedBpm={score.tempo?.bpm ?? null}
+            fromBar={fromBar}
+            loopEnd={loop ? loop.b : null}
+            onRating={setRating}
+            onPickBar={(i) => {
+              setFromBar(i);
+              say(`From bar ${ms[i].number}. Turn on the loop to repeat it.`);
+            }}
+            onTake={(t) => {
+              timer.addTake(t);
+              say(`Take logged: ${fmtMinutes(Math.max(20, timer.session?.seconds ?? 0))} of practice on ${practiceTitle} today.`);
+            }}
+            onRecording={(on) => hold('recording', on)}
+            onClose={() => setRateOpen(false)}
+          />
+        </Suspense>
+      )}
+
       <div ref={ref} className="tab-host">
         {width > 0 && view === 'tab' && (
           <TabView
@@ -622,6 +662,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             selected={selected?.id ?? null}
             onBar={onBar}
             onNote={(id, el) => setSelected({ id, rect: el.getBoundingClientRect() })}
+            rating={rating}
           />
         )}
         {width > 0 && view === 'sheet' && (

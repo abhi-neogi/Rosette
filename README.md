@@ -29,6 +29,13 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   exercises (a title and a page, optionally a key or a numbered set), and practise with the book's page next to the
   metronome (turn pages, full screen with two pages side by side). Built-in exercise lists for Segovia's scales, a
   graded scales-and-arpeggios book and the Giuliani studies, with the books' marked speeds.
+- **Record & rate**: in the practice room, record a take of an exercise and get scores for timing (against the
+  click, or evenness without it), notes (in the key, skips and repeats) and tone, with what to work on and every note
+  on a timeline; a one-time calibration measures the speaker-to-microphone delay. Takes count as practice. All the
+  listening happens in the browser.
+- **Rate a piece** (special feature, admins for now): record bars of a piece with the metronome or freely (rubato is
+  followed), rated against the score bar by bar, with the bars coloured on the tab; save takes to **My recordings**
+  (scores over time, rename, delete with Undo).
 - **Exercise generator** (practice room): scales (major, three minors, pentatonics, blues, whole tone, chromatic),
   the seven modes, intervals, triads and 7th chords in any key and 1–3 octaves, spelled correctly for the key and
   drawn as notation and tab in the metronome's rhythm. Fingered with Segovia's 2-3-4-3-3 shape, three notes per
@@ -89,7 +96,7 @@ Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `
 ### Bringing over the original app's library
 
 If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices, tempos and
-practice log and practice books can be copied in. The old folder is only read, and running it again skips what's already there:
+practice log, practice books and saved recordings can be copied in. The old folder is only read, and running it again skips what's already there:
 
 ```sh
 pnpm import-legacy ~/Documents/Projects/SheetMusicHelper            # preview

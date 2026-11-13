@@ -2,7 +2,7 @@
 // (the metronome, playback in practice mode, the manual timer), saves every 15 s while it changes, and on
 // finishing or leaving the page. Shared by the practice room and practice mode on a piece.
 
-import { dayKey, newSessionId, noteBpm, worthSaving, type PracticeSession } from '@rosette/core';
+import { dayKey, newSessionId, noteBpm, worthSaving, type PracticeSession, type Take } from '@rosette/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { beaconSession, saveSession } from '../api/practice';
@@ -21,6 +21,8 @@ export interface PracticeTimer {
   hold(reason: string, on: boolean): void;
   noteBpm(bpm: number): void;
   setNote(note: string): void;
+  /** a rated take: it goes in the session (a session with a take is always logged) and is saved now */
+  addTake(take: Take): void;
   /** save now and start a fresh session for the same exercise -> what was logged (seconds), or 0 */
   finish(): Promise<number>;
   saveState: 'idle' | 'saved' | 'offline';
@@ -155,6 +157,16 @@ export function usePracticeTimer(onSaved?: (s: PracticeSession) => void): Practi
         dirty.current = true;
         render((x) => x + 1);
       }
+    },
+    addTake: (t) => {
+      const s = session.current;
+      if (!s) return;
+      s.takes = [...s.takes, t];
+      if (t.bpm) noteBpm(s, t.bpm);
+      dirty.current = true;
+      flushTime();
+      void save();
+      render((x) => x + 1);
     },
     finish,
     saveState,
