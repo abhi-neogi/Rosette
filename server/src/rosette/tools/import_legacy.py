@@ -7,6 +7,9 @@ The old folder is only read. For each piece in its music-library/ it copies the 
 other readings, the fingering choices, the title and composer, the book it came from and when it was added and
 last opened. Pieces already imported (same file name and size) are skipped, so it can be run again safely.
 Removed pieces (music-library/_removed) are left out.
+
+Then its practice log (practice-log.json): every session, with practice on the Tabs page linked to the imported
+piece, and the daily goal. Sessions already imported (same id) are skipped.
 """
 
 import argparse
@@ -21,7 +24,7 @@ from sqlalchemy import select
 from ..auth import LOCAL_USER
 from ..config import Settings, get_settings
 from ..db import Database, migrate
-from ..models import Piece, new_id, now_ms
+from ..models import Piece, PracticeSession, UserPrefs, new_id, now_ms
 from ..storage import BlobStore, open_blob_store
 
 SCORE_TYPES = {".mxl": "application/vnd.recordare.musicxml", ".musicxml": "application/xml", ".xml": "application/xml"}
@@ -32,6 +35,9 @@ class Report:
     imported: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)  # already there
     problems: list[str] = field(default_factory=list)
+    sessions: int = 0  # practice sessions imported
+    sessions_skipped: int = 0
+    sessions_linked: int = 0  # sessions on the Tabs page linked to an imported piece
 
 
 def _int(v) -> int | None:
@@ -120,8 +126,63 @@ def import_library(old_root: Path, settings: Settings, user_id: str = LOCAL_USER
             except Exception as e:  # one broken piece shouldn't stop the rest
                 s.rollback()
                 rep.problems.append(f"{folder.name}: {e}")
+        import_log(Path(old_root).expanduser(), s, user_id, apply, rep)
     db.engine.dispose()
     return rep
+
+
+def _piece_for(exkey: str, pieces: list[Piece]) -> Piece | None:
+    """Practice on the old Tabs page was keyed "tabs|tabhelper:v2:<score title or file name>|<part>"."""
+    parts = exkey.split("|")
+    if len(parts) < 2 or not parts[1].startswith("tabhelper:v2:"):
+        return None
+    name = parts[1][len("tabhelper:v2:") :].casefold()
+    for p in pieces:
+        if name in (p.original_name.casefold(), p.title.casefold(), (p.source or {}).get("folder", "").casefold()):
+            return p
+    return None
+
+
+def import_log(root: Path, s, user_id: str, apply: bool, rep: Report) -> None:
+    path = root / "practice-log.json"
+    if not path.is_file():
+        return
+    log = json.loads(path.read_text())
+    pieces = list(s.scalars(select(Piece).where(Piece.user_id == user_id)))
+    for old in log.get("sessions") or []:
+        if not isinstance(old, dict) or not old.get("id") or not old.get("day"):
+            continue
+        if s.get(PracticeSession, (user_id, str(old["id"]))):
+            rep.sessions_skipped += 1
+            continue
+        data = dict(old)
+        data.pop("owner", None)
+        piece = _piece_for(str(old.get("exKey") or ""), pieces) if old.get("book") == "tabs" else None
+        if piece:
+            data["pieceId"] = piece.id
+            data["itemId"] = "piece"
+            data["exKey"] = "piece|" + piece.id + "|" + str(old.get("exKey", "")).split("|")[-1]
+            rep.sessions_linked += 1
+        rep.sessions += 1
+        if apply:
+            s.add(
+                PracticeSession(
+                    user_id=user_id,
+                    id=str(old["id"]),
+                    day=str(old["day"]),
+                    item_id=str(data.get("itemId") or "")[:80],
+                    book=str(old.get("book") or "")[:64],
+                    piece_id=data.get("pieceId"),
+                    seconds=int(old.get("seconds") or 0),
+                    data=data,
+                    updated_at=_int(old.get("updated")) or _int(old.get("start")) or now_ms(),
+                )
+            )
+    goal = (log.get("settings") or {}).get("goalMin")
+    if apply:
+        if _int(goal) and not s.get(UserPrefs, user_id):
+            s.add(UserPrefs(user_id=user_id, practice={"goalMin": goal}))
+        s.commit()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -139,7 +200,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Already in Rosette ({len(rep.skipped)}): " + ", ".join(rep.skipped))
     for p in rep.problems:
         print("  ! " + p)
-    if not args.apply and rep.imported:
+    if rep.sessions or rep.sessions_skipped:
+        print(
+            f"{verb} {rep.sessions} practice sessions ({rep.sessions_linked} linked to their pieces)"
+            + (f"; {rep.sessions_skipped} already in Rosette" if rep.sessions_skipped else "")
+        )
+    if not args.apply and (rep.imported or rep.sessions):
         print("Run again with --apply to import them.")
     return 1 if rep.problems else 0
 

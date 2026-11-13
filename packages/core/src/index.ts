@@ -14,3 +14,6 @@ export { editedXml } from './musicxml/edit';
 export { asciiTab } from './tab/ascii';
 export * from './editing/session';
 export * from './editing/barEditor';
+export * from './practice/metronome';
+export * from './practice/log';
+export * from './practice/catalog';

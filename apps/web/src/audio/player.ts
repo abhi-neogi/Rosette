@@ -25,6 +25,10 @@ export interface PlayRequest {
   capo?: number;
   /** the simple plucked-string synth instead of the recorded guitar */
   synth?: boolean;
+  /** practising: strict time, no rolled chords, and a click on every beat */
+  practice?: boolean;
+  /** in practice: the notes, the click only, or both (notes a little softer) */
+  practiceSound?: 'notes' | 'click' | 'both';
 }
 
 export interface PlayerSnapshot {
@@ -32,6 +36,7 @@ export interface PlayerSnapshot {
   /** the bar playing now (index) */
   bar: number | null;
   countingIn: boolean;
+  practice: boolean;
 }
 
 type Listener = () => void;
@@ -48,7 +53,7 @@ export class Player {
   private posAt: ((e: number) => number) | null = null;
   private t0 = 0;
   private startBar = 0;
-  snapshot: PlayerSnapshot = { state: 'idle', bar: null, countingIn: false };
+  snapshot: PlayerSnapshot = { state: 'idle', bar: null, countingIn: false, practice: false };
 
   /** For React's useSyncExternalStore. */
   subscribe = (fn: Listener) => {
@@ -67,7 +72,8 @@ export class Player {
 
   private update(p: Partial<PlayerSnapshot>) {
     const next = { ...this.snapshot, ...p };
-    if (next.state === this.snapshot.state && next.bar === this.snapshot.bar && next.countingIn === this.snapshot.countingIn) return;
+    const a = this.snapshot;
+    if (next.state === a.state && next.bar === a.bar && next.countingIn === a.countingIn && next.practice === a.practice) return;
     this.snapshot = next;
     this.listeners.forEach((f) => f());
   }
@@ -93,15 +99,17 @@ export class Player {
     void this.actx.resume();
     const actx = this.actx;
     const voice = guitarVoice(actx);
-    this.update({ state: 'loading' });
-    if (!o.synth) await voice.load(o.parts.flatMap((p) => p.notes.filter((n) => !n.deleted).map((n) => n.midi)));
+    this.update({ state: 'loading', practice: !!o.practice });
+    const sound = o.practice ? (o.practiceSound ?? 'both') : 'notes';
+    if (!o.synth && sound !== 'click') await voice.load(o.parts.flatMap((p) => p.notes.filter((n) => !n.deleted).map((n) => n.midi)));
     if (run !== this.run) return;
 
     const ms = o.current.measures;
     const X = EXPRESSION[o.expression];
     const spq = 60 / o.bpm;
-    const all = shapeNotes(o.parts, ms, X, { current: o.current, assign: o.assign, capo: o.capo });
-    const W = timeWarp(o.parts, ms, spq, X, o.expression === 'plain');
+    const all = shapeNotes(o.parts, ms, X, { current: o.current, assign: o.assign, capo: o.capo, practice: o.practice });
+    const W = timeWarp(o.parts, ms, spq, X, o.expression === 'plain' || !!o.practice);
+    const quiet = sound === 'both' ? 0.75 : 1;
     voice.setRoom(X.room);
     const lp = o.loop || null;
     let mi = Math.max(0, Math.min(ms.length - 1, o.fromBar));
@@ -130,7 +138,7 @@ export class Player {
 
     // play the music from quarter `from` to `to`, starting at audio time `at`
     const span = (from: number, to: number, at: number) => {
-      for (const n of all) {
+      if (sound !== 'click') for (const n of all) {
         if (n.end <= from + 1e-6 || n.start >= to - 1e-6) continue;
         // notes already ringing at the start (ties, held basses) come in at the bar line; in a loop they stop at its end
         const ns = Math.max(n.start, from),
@@ -143,7 +151,7 @@ export class Player {
             t: ts,
             end: Math.max(ts + 0.04, te),
             midi: n.midi,
-            vel: n.vel,
+            vel: n.vel * quiet,
             string: n.string,
             fret: n.fret,
             legato: n.legato && struck,
@@ -152,6 +160,22 @@ export class Player {
             pan: n.string != null ? (n.string - 2.5) * -0.05 : 0,
           }),
         );
+      }
+      // practice: a click on every beat (accented on the first). A pickup bar holds the last beats of a bar,
+      // so its clicks fall on those beats, with no first-beat accent.
+      if (o.practice && sound !== 'notes') {
+        for (let k = Math.max(0, ms.findLastIndex((m) => m.start <= from + 1e-6)); k < ms.length && ms[k].start < to - 1e-6; k++) {
+          const m = ms[k],
+            bq = beatOf(m),
+            whole = (m.beats * 4) / m.beatType;
+          const shift = k === 0 && m.length < whole - 1e-6 ? whole - m.length : 0;
+          const nb = Math.max(1, Math.round((shift ? whole : m.length) / bq));
+          for (let b = 0; b < nb; b++) {
+            const q = m.start + b * bq - shift;
+            if (q < m.start - 1e-6) continue;
+            if (q >= from - 1e-6 && q < to - 1e-6) this.click(actx, at + W.secs(q) - W.secs(from), b === 0, 0.7);
+          }
+        }
       }
     };
     span(start, endT, t0);
@@ -198,13 +222,13 @@ export class Player {
     return e < 0 ? null : this.posAt(e);
   }
 
-  private click(actx: AudioContext, t: number, accent: boolean) {
+  private click(actx: AudioContext, t: number, accent: boolean, level = 1) {
     const o = actx.createOscillator(),
       g = actx.createGain();
     o.type = 'square';
     o.frequency.value = accent ? 1600 : 1100;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.12, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.12 * level, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     o.connect(g).connect(actx.destination);
     o.start(t);
@@ -225,6 +249,6 @@ export class Player {
     this.sources = [];
     this.posAt = null;
     this.posListeners.forEach((f) => f(null));
-    this.update({ state: 'idle', bar: null, countingIn: false });
+    this.update({ state: 'idle', bar: null, countingIn: false, practice: false });
   }
 }

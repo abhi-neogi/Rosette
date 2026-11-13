@@ -5,6 +5,8 @@ import {
   asciiTab,
   barsToCheck,
   editedXml,
+  fmtClock,
+  fmtMinutes,
   guitarParts,
   loadMusicXml,
   parseMusicXml,
@@ -25,6 +27,7 @@ import LibraryDrawer from '../components/LibraryDrawer';
 import NotePopover from '../components/NotePopover';
 import TabView, { type BarAction } from '../components/TabView';
 import { toast } from '../components/Toaster';
+import { usePracticeTimer } from '../hooks/usePracticeTimer';
 import { usePref } from '../hooks/usePref';
 import { useTabEditor } from '../hooks/useTabEditor';
 import { useWidth } from '../hooks/useWidth';
@@ -134,6 +137,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const [playAll, setPlayAll] = usePref('rosette:playAll', true);
   const [synth, setSynth] = usePref('rosette:synth', false);
   const [countIn, setCountIn] = usePref('rosette:countIn', true);
+  const [practiceSound, setPracticeSound] = usePref<'notes' | 'click' | 'both'>('rosette:practiceSound', 'both');
   const [view, setView] = usePref<'tab' | 'sheet'>('rosette:view', 'tab');
   const [fromBar, setFromBar] = useState(0);
   const [loopOn, setLoopOn] = useState(false);
@@ -151,6 +155,26 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const player = useMemo(() => new Player(), []);
   const snap = useSyncExternalStore(player.subscribe, player.getSnapshot);
   useEffect(() => () => player.stop(), [player]);
+
+  // practice time on this piece (and part), logged like the practice room's
+  const timer = usePracticeTimer();
+  const { setExercise, hold } = timer;
+  const practiceTitle = (piece.title || score.title) + (score.parts.length > 1 ? ' · ' + part.display : '');
+  useEffect(() => {
+    setExercise({ itemId: 'piece', book: 'tabs', kind: 'piece', title: practiceTitle, exKey: `piece|${piece.id}|${part.id}`, pieceId: piece.id });
+  }, [setExercise, practiceTitle, piece.id, part.id]);
+  const practising = snap.practice && snap.state === 'playing';
+  const wasPractising = useRef(false);
+  useEffect(() => {
+    hold('practice', practising);
+    if (practising) timer.noteBpm(bpm);
+    if (wasPractising.current && !practising) {
+      const secs = timer.session?.seconds ?? 0;
+      toast(secs >= 20 ? `Practised ${fmtMinutes(secs)} on ${practiceTitle} today.` : `Practised ${Math.round(secs)} s. It goes in the log once you reach 20 s.`);
+    }
+    wasPractising.current = practising;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when practising starts or stops
+  }, [practising]);
 
   const say = useCallback((text: string) => toast(text), []);
 
@@ -170,7 +194,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   }, [piece, score, onRenamed]);
 
   // ---------- playback ----------
-  const request = (bar: number, lp = loop, withCountIn = countIn) => ({
+  const request = (bar: number, lp = loop, withCountIn = countIn, practice = false) => ({
     parts: playAll ? score.parts : [part],
     current: part,
     assign: solution.assign,
@@ -181,17 +205,25 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
     expression,
     capo: settings.capo,
     synth,
+    practice,
+    practiceSound,
   });
-  const playFrom = (bar: number) => {
+  const playFrom = (bar: number, practice = snap.practice && snap.state !== 'idle') => {
     setFromBar(bar);
     let lp = loop;
     if (lp && bar > lp.b) {
       setLoopTo(bar);
       lp = { a: bar, b: bar };
     } else if (lp) lp = { a: bar, b: lp.b };
-    void player.play(request(bar, lp));
+    void player.play(request(bar, lp, countIn, practice));
   };
-  const toggle = () => (snap.state === 'idle' ? playFrom(fromBar) : player.stop());
+  const toggle = () => (snap.state === 'idle' ? playFrom(fromBar, false) : player.stop());
+  // practice: play along in strict time with a click; the time is logged for this piece
+  const togglePractice = () => {
+    if (snap.state !== 'idle' && snap.practice) return player.stop();
+    const from = player.currentBar() ?? fromBar;
+    playFrom(from, true);
+  };
   const setLoopEnd = (bar: number) => {
     const a = Math.min(fromBar, bar);
     setFromBar(a);
@@ -262,7 +294,8 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
       if (onButton) return;
       e.preventDefault();
       toggle();
-    } else if (e.key === 'l' || e.key === 'L') toggleLoop();
+    } else if (e.key === 'p' || e.key === 'P') togglePractice();
+    else if (e.key === 'l' || e.key === 'L') toggleLoop();
     else if (e.key === 'o' || e.key === 'O') setLibrary(true);
     else if (e.key === 'v' || e.key === 'V') setView(view === 'tab' ? 'sheet' : 'tab');
     else if (e.key === 'ArrowLeft') {
@@ -313,6 +346,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
         : snap.bar != null
           ? `Bar ${ms[snap.bar]?.number}${loop ? ' ⟲' : ''}`
           : `From bar ${ms[fromBar]?.number ?? 1}`;
+  const whereFull = practising || (snap.practice && snap.state !== 'idle') ? `${where} · ${fmtClock(timer.session?.seconds ?? 0)}` : where;
 
   return (
     <div className="workspace">
@@ -534,6 +568,14 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
               <input type="checkbox" checked={countIn} onChange={(e) => setCountIn(e.target.checked)} /> Count-in
             </label>
             <label>
+              In practice, play
+              <select value={practiceSound} onChange={(e) => setPracticeSound(e.target.value as 'notes' | 'click' | 'both')}>
+                <option value="both">Notes and a click</option>
+                <option value="click">The click only</option>
+                <option value="notes">The notes only</option>
+              </select>
+            </label>
+            <label>
               Sound
               <select value={synth ? 'synth' : 'guitar'} onChange={(e) => setSynth(e.target.value === 'synth')}>
                 <option value="guitar">Recorded guitar</option>
@@ -641,7 +683,10 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           <button className="btn sm seekb" aria-label="Forward a bar" onClick={() => seek(1)}>
             ⏩
           </button>
-          <span className="where small">{where}</span>
+          <button className={'btn sm practiceb' + (snap.practice && snap.state !== 'idle' ? ' on' : '')} onClick={togglePractice} title="Practice (P): play along with a click; the time is logged">
+            ● Practice
+          </button>
+          <span className="where small">{whereFull}</span>
           <button className={'btn sm loopb' + (loopOn ? ' on' : '')} aria-pressed={loopOn} onClick={toggleLoop} title="Loop (L)">
             ⟲
           </button>

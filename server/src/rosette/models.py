@@ -58,3 +58,32 @@ class Piece(Base):
     deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (Index("ix_pieces_user_created", "user_id", "created_at"),)
+
+
+class PracticeSession(Base):
+    """One practice session. The session itself is a document (`data`, the shape the app works with, which grows
+    as features arrive: takes, ratings...); the columns copied out of it are the ones looked up by."""
+
+    __tablename__ = "practice_sessions"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # made by the app, so the same session can be saved repeatedly (and offline) without duplicates
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10))  # the user's local day, "2026-11-13"
+    item_id: Mapped[str] = mapped_column(String(80))
+    book: Mapped[str] = mapped_column(String(64))
+    piece_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    seconds: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
+
+    __table_args__ = (Index("ix_practice_user_day", "user_id", "day"),)
+
+
+class UserPrefs(Base):
+    """Settings that belong to the person, not a piece (the daily practice goal...)."""
+
+    __tablename__ = "user_prefs"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    practice: Mapped[dict | None] = mapped_column(JSON, nullable=True)

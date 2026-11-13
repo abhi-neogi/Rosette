@@ -1,8 +1,9 @@
-import { Link, Route, Routes } from 'react-router';
+import { Link, NavLink, Route, Routes } from 'react-router';
 
 import Toaster from './components/Toaster';
 import HomePage from './pages/HomePage';
 import PiecePage from './pages/PiecePage';
+import PracticePage from './pages/PracticePage';
 import './App.css';
 
 export default function App() {
@@ -14,12 +15,19 @@ export default function App() {
             <img src="/rosette.svg" alt="" width={28} height={28} />
             Rosette
           </Link>
+          <nav className="nav" aria-label="Pages">
+            <NavLink to="/" end>
+              Pieces
+            </NavLink>
+            <NavLink to="/practice">Practice</NavLink>
+          </nav>
         </div>
       </header>
       <main className="wrap page">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/pieces/:id" element={<PiecePage />} />
+          <Route path="/practice" element={<PracticePage />} />
           <Route path="*" element={<p>Page not found. <Link to="/">Go home</Link></p>} />
         </Routes>
       </main>

@@ -21,6 +21,11 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
 - **Sheet music view**: the score as standard notation with a following cursor (OpenSheetMusicDisplay).
 - **Playback**: a sampled nylon-string guitar, with tempo, play from any bar, count-in, looping a range of bars,
   a following cursor and three levels of expression. Download the tab as text, or print it.
+- **Practice room**: a full metronome (tap tempo, any time signature, accents and silent beats, nine rhythms,
+  woodblock or beep, count-in, speed trainer), what you're practising (any scale, a passage, a piece from your
+  library), and a session timer that logs your practice with notes and today's total against a daily goal.
+  Practice saved while the server can't be reached waits in the browser and is sent later.
+- **Practice mode on a piece** (● Practice or P): play along in strict time with a click; the time is logged.
 - Works on a phone: the tab wraps to the screen and the player sits within thumb reach.
 
 ## What's in the repository
@@ -74,8 +79,8 @@ Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `
 
 ### Bringing over the original app's library
 
-If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices and tempos can be
-copied in. The old folder is only read, and running it again skips what's already there:
+If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices, tempos and
+practice log can be copied in. The old folder is only read, and running it again skips what's already there:
 
 ```sh
 pnpm import-legacy ~/Documents/Projects/SheetMusicHelper            # preview

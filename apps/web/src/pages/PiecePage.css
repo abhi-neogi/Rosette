@@ -52,6 +52,7 @@
 .saved { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 .saved.error { color: var(--bad); }
 .playerbar .seekb { width: 40px; padding: 0; }
+.playerbar .practiceb.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .playerbar .loopb { width: 40px; padding: 0; font-size: 18px; }
 .playerbar .loopb.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .playerbar .loopto { display: inline-flex; align-items: center; gap: 4px; }
