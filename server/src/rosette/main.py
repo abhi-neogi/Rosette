@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sources = open_sources(settings.data_dir, settings.imslp_people_index)
     app.state.youtube = YouTube(settings.data_dir, settings.youtube_api_key)
     app.state.google_pending = accounts.PendingSignIns()
+    app.state.secret = accounts.load_secret(settings)
 
     @app.middleware("http")
     async def same_site_only(request: Request, call_next):
@@ -54,6 +56,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         SameSite=Lax cookie. Requests without an Origin (apps, scripts) carry a token instead of a cookie."""
         origin = request.headers.get("origin")
         if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin != "null":
+            if origin in settings.app_origins:
+                return await call_next(request)  # the phone apps: token in a header, never a cookie
             allowed = {request.headers.get("host", "")}
             if settings.public_url:
                 allowed.add(urlsplit(settings.public_url).netloc)
@@ -65,6 +69,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Referrer-Policy"] = "same-origin"
         return response
+
+    # The phone apps' pages are on another origin: they may call the API with a token. No cookies are allowed
+    # (allow_credentials stays off), so no other site can act as someone signed in on the web app.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.app_origins),
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Range", "X-Rosette-Client"],
+        expose_headers=["Content-Range", "Content-Length", "Content-Disposition", "Accept-Ranges"],
+        max_age=600,
+    )
 
     app.include_router(health.router)
     app.include_router(pieces.router)

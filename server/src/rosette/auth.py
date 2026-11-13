@@ -1,13 +1,14 @@
 """Who is making a request, and what they may use.
 
 A request is signed in by the `rosette_session` cookie (the web app) or an `Authorization: Bearer` token (the phone
-apps, later). Every endpoint that touches someone's data depends on `current_user`, and every query is scoped to
-that user's id.
+apps). Files the apps open by address (audio, PDFs) carry a signed media key instead (`?mk=`, see accounts).
+Every endpoint that touches someone's data depends on `current_user`, and every query is scoped to that user's id.
 
 Special features are privileges: admins have them, an admin can grant one to anyone, and later a plan can include
 them (billing then only sets the plan).
 """
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -76,9 +77,18 @@ def request_token(request: Request) -> str | None:
     return request.cookies.get(SESSION_COOKIE)
 
 
+# The only addresses a media key opens: reading a file (never data, never a change)
+MEDIA_PATH = re.compile(
+    r"^/api/(recordings/[^/]+/audio|books/[^/]+/file|shared-books/[^/]+/file|pieces/[^/]+/(score|readings/\d+))$"
+)
+
+
 def current_row(request: Request, db: Annotated[Session, Depends(deps.db)]) -> UserRow:
     """FastAPI dependency: the signed-in account (401 if nobody is signed in)."""
     u = accounts.user_for_token(db, request_token(request))
+    key = request.query_params.get("mk")
+    if not u and key and request.method in ("GET", "HEAD") and MEDIA_PATH.match(request.url.path):
+        u = accounts.user_for_media_key(db, request.app.state.secret, key)
     if not u:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in.")
     return u

@@ -12,6 +12,9 @@
     POST   /api/me/unlink-google
 
 Sign-in sets an HttpOnly, SameSite=Lax cookie (Secure over https). The server keeps only a hash of its token.
+
+The phone apps send `X-Rosette-Client: app`: sign-in then also returns the token (`token`), which they keep and send
+as `Authorization: Bearer`, and /api/me returns a `mediaKey` for the files they open by address.
 """
 
 import urllib.parse
@@ -59,9 +62,17 @@ def set_cookie(response: Response, token: str, request: Request, settings: Setti
     )  # fmt: skip
 
 
-def sign_in(db: Session, u: UserRow, request: Request, response: Response, settings: Settings) -> None:
+def is_app(request: Request) -> bool:
+    return request.headers.get("x-rosette-client") == "app"
+
+
+def sign_in(db: Session, u: UserRow, request: Request, response: Response, settings: Settings) -> dict:
+    """Starts a session. -> the signed-in user, plus the token and a media key for the apps."""
     token = accounts.start_session(db, u, settings, request.headers.get("user-agent", ""))
+    if is_app(request):
+        return {**public_user(u), "token": token, "mediaKey": accounts.media_key(request.app.state.secret, token)}
     set_cookie(response, token, request, settings)
+    return public_user(u)
 
 
 def address(request: Request) -> str:
@@ -125,8 +136,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Db, set
         u = accounts.register(db, body.username, body.email, body.password, body.name)
     except AccountError as e:
         raise problem(e) from None
-    sign_in(db, u, request, response, settings)
-    return public_user(u)
+    return sign_in(db, u, request, response, settings)
 
 
 @router.post("/api/auth/login")
@@ -135,8 +145,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Db, settings:
         u = accounts.login(db, throttle(request), body.username, body.password, address(request))
     except AccountError as e:
         raise problem(e) from None
-    sign_in(db, u, request, response, settings)
-    return public_user(u)
+    return sign_in(db, u, request, response, settings)
 
 
 @router.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -146,7 +155,10 @@ def logout(request: Request, response: Response, db: Db) -> None:
 
 
 @router.get("/api/me")
-def me(u: Row) -> dict:
+def me(u: Row, request: Request) -> dict:
+    token = request_token(request)
+    if is_app(request) and token:
+        return {**public_user(u), "mediaKey": accounts.media_key(request.app.state.secret, token)}
     return public_user(u)
 
 
@@ -182,8 +194,7 @@ def change_password(body: PasswordIn, request: Request, response: Response, u: R
     u.password_hash = accounts.hash_password(body.new)
     db.commit()
     accounts.end_all_sessions(db, u.id)  # signed out everywhere else...
-    sign_in(db, u, request, response, settings)  # ...but still here
-    return public_user(u)
+    return sign_in(db, u, request, response, settings)  # ...but still here (the app gets a new token)
 
 
 @router.post("/api/me/unlink-google")

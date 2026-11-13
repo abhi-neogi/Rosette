@@ -1,6 +1,7 @@
 // pdf.js, loaded only when a book is shown (it's large). Documents are cached by URL for the page's life.
 
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { isApp } from '../api/client';
 
 let lib: Promise<typeof import('pdfjs-dist')> | null = null;
 function pdfjs() {
@@ -17,7 +18,8 @@ const docs = new Map<string, Promise<PDFDocumentProxy>>();
 export function loadPdf(url: string): Promise<PDFDocumentProxy> {
   let d = docs.get(url);
   if (!d) {
-    d = pdfjs().then((m) => m.getDocument({ url, withCredentials: true }).promise);
+    // the apps' links carry a media key, not cookies (and cookies aren't allowed across origins)
+    d = pdfjs().then((m) => m.getDocument({ url, withCredentials: !isApp }).promise);
     d.catch(() => docs.delete(url));
     docs.set(url, d);
   }

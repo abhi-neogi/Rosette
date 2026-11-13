@@ -34,3 +34,7 @@
 .adm-acts .check { display: inline-flex; align-items: center; gap: 6px; }
 .adm-temp { flex-basis: 100%; margin: 0; padding: 10px; border-radius: 8px; background: var(--accent-soft); }
 .adm-temp code { font: 600 14px var(--font-mono); }
+.server-box { margin-top: 16px; }
+.server-box summary { cursor: pointer; }
+.server-box form { margin-top: 10px; flex-wrap: nowrap; }
+.server-box input { flex: 1; min-width: 0; min-height: 40px; }

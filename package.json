@@ -10,6 +10,7 @@
     "dev": "concurrently -n server,web -c blue,magenta \"pnpm dev:server\" \"pnpm dev:web\"",
     "dev:web": "pnpm --filter @rosette/web dev",
     "dev:server": "cd server && uv run uvicorn --app-dir src rosette.main:create_app --factory --reload --port 8787",
+    "dev:lan": "concurrently -n server,web -c blue,magenta \"cd server && uv run uvicorn --app-dir src rosette.main:create_app --factory --reload --host 0.0.0.0 --port 8787\" \"pnpm dev:web\"",
     "build": "pnpm -r build",
     "test": "pnpm -r test && pnpm test:server",
     "test:server": "cd server && uv run pytest -q",

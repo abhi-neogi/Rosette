@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 import { logout, safeNext, useMe, type Me } from './api/account';
-import { authEvents } from './api/client';
+import { authEvents, isApp } from './api/client';
+import ServerBox from './components/ServerBox';
 import { setPracticeOwner } from './api/practice';
 import Toaster, { toast } from './components/Toaster';
 import AdminPage from './pages/AdminPage';
@@ -84,10 +85,17 @@ export default function App() {
         {me.isLoading ? (
           <p className="muted">Loading…</p>
         ) : me.isError ? (
-          <p className="error">Can’t reach the Rosette server. Check that it’s running, then reload the page.</p>
+          isApp ? (
+            <div className="acct-narrow">
+              <p className="error">{(me.error as Error).message}</p>
+              <ServerBox open />
+            </div>
+          ) : (
+            <p className="error">Can’t reach the Rosette server. Check that it’s running, then reload the page.</p>
+          )
         ) : !user ? (
           <Routes>
-            <Route path="/" element={<LandingPage me={null} />} />
+            <Route path="/" element={isApp ? <Navigate to="/login" replace /> : <LandingPage me={null} />} />
             <Route path="/about" element={<LandingPage me={null} />} />
             <Route path="/guide" element={<GuidePage />} />
             <Route path="/login" element={<LoginPage key={new URLSearchParams(loc.search).has('signup') ? 'up' : 'in'} />} />

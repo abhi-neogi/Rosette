@@ -1,4 +1,4 @@
-import { api, apiVoid } from './client';
+import { api, apiVoid, mediaUrl } from './client';
 
 /** A saved take and how it was rated. */
 export interface Recording {
@@ -25,9 +25,8 @@ export interface Recording {
 }
 export type RecordingMeta = Omit<Recording, 'id' | 'size' | 'created' | 'format'>;
 
-const BASE = import.meta.env.VITE_API_URL ?? '';
 const one = (id: string) => `/api/recordings/${encodeURIComponent(id)}`;
-export const recordingAudioUrl = (id: string) => `${BASE}${one(id)}/audio`;
+export const recordingAudioUrl = (id: string) => mediaUrl(one(id) + '/audio');
 
 export const listRecordings = (pieceId?: string) => api<Recording[]>('/api/recordings' + (pieceId ? '?piece=' + encodeURIComponent(pieceId) : ''));
 /** Save a take: Opus in WebM (compressed in the browser) or WAV. */

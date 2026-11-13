@@ -3,7 +3,7 @@
 A practice app for classical guitarists. Rosette reads sheet music (PDF, image or MusicXML), works out a
 playable fingering and shows it as tab, and plays it back with a real guitar sound.
 
-It runs in the browser on a computer or phone. iOS and Android apps will be built from the same code with
+It runs in the browser on a computer or phone, and as iOS and Android apps built from the same code with
 [Capacitor](https://capacitorjs.com/).
 
 ## What it does today
@@ -128,6 +128,26 @@ delete the file. Or set `ROSETTE_ADMIN_PASSWORD` in `.env` before the first star
 redirect address `http://localhost:5173/api/auth/google/callback` (and your public address later), then either save
 its JSON as `data/google-oauth.json` or set `ROSETTE_GOOGLE_CLIENT_ID` and `ROSETTE_GOOGLE_CLIENT_SECRET`.
 
+### The phone apps
+
+The apps are the same web app inside a native shell (`apps/web/android`, `apps/web/ios`). Until Rosette is hosted,
+they talk to the server on your computer over the home Wi-Fi.
+
+1. Start Rosette so the phone can reach it: stop `pnpm dev` and run `pnpm dev:lan` instead (the same, but the API on
+   port 8787 listens on your network too). If macOS asks whether Python may accept incoming connections, allow it.
+2. Build the Android app: `pnpm --filter @rosette/web app:android` with Java and the Android SDK available, e.g.
+   `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME=~/Library/Android/sdk`.
+   The APK is `apps/web/android/app/build/outputs/apk/debug/app-debug.apk`.
+3. Install it: turn on USB debugging on the phone, plug it in, `adb install -r <that apk>` (or open `apps/web/android`
+   in Android Studio and press Run).
+4. In the app, enter your computer's address (e.g. `192.168.1.3:8787`) under **Server**, then sign in.
+
+iOS: `pnpm --filter @rosette/web app:sync`, then open `apps/web/ios/App/App.xcodeproj` in Xcode, pick your iPhone and
+Run (needs Xcode and a free Apple developer sign-in).
+
+While the server is plain http on your network, keep it to your own devices. Google sign-in and downloads aren't in
+the apps yet.
+
 ### Bringing over the original app's library
 
 If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices, tempos and
@@ -143,6 +163,7 @@ pnpm import-legacy ~/Documents/Projects/SheetMusicHelper --apply    # import
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Run the API and the app with live reload |
+| `pnpm dev:lan` | Like `pnpm dev`, with the API reachable from phones on the same network (for the apps) |
 | `pnpm test` | All tests (core, web, server) |
 | `pnpm lint` / `pnpm typecheck` | Linters (ESLint, Ruff) and TypeScript checks |
 | `pnpm build` | Production build of the web app (the server serves it from `apps/web/dist`) |

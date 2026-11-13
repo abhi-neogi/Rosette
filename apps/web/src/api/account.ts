@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import { ApiError, api, apiVoid } from './client';
+import { ApiError, api, apiBase, apiVoid, isApp, setAppSession } from './client';
 
 export interface Profile {
   instrument?: string;
@@ -27,6 +27,18 @@ export interface Me {
   lastLogin: number | null;
   disabled: boolean;
 }
+/** What sign-in returns to the phone apps (kept by the client, not in the cache). */
+interface Signed extends Me {
+  token?: string;
+  mediaKey?: string;
+}
+const signedIn = (m: Signed): Me => {
+  setAppSession({ token: m.token, mediaKey: m.mediaKey });
+  const me: Me & Partial<Signed> = { ...m };
+  delete me.token;
+  delete me.mediaKey;
+  return me;
+};
 export const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Professional'];
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -34,24 +46,29 @@ const json = (method: string, body: unknown): RequestInit => ({ method, headers:
 /** Who is signed in, or null. */
 export async function getMe(): Promise<Me | null> {
   try {
-    return await api<Me>('/api/me');
+    return signedIn(await api<Signed>('/api/me'));
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return null;
     throw e;
   }
 }
 /** Who is signed in (null: nobody), cached for the page's life and refreshed when a request says signed out. */
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: getMe, staleTime: Infinity, retry: false });
+// (the apps check every few hours, which also renews their media key)
+export const useMe = () =>
+  useQuery({ queryKey: ['me'], queryFn: getMe, staleTime: isApp ? 4 * 3600_000 : Infinity, refetchInterval: isApp ? 4 * 3600_000 : false, retry: false });
 
-export const getAuthOptions = () => api<{ google: boolean; signup: boolean }>('/api/auth/options');
-export const login = (username: string, password: string) => api<Me>('/api/auth/login', json('POST', { username, password }));
-export const register = (b: { username: string; email: string; password: string; name: string }) => api<Me>('/api/auth/register', json('POST', b));
-export const logout = () => apiVoid('/api/auth/logout', { method: 'POST' });
+export const getAuthOptions = () =>
+  api<{ google: boolean; signup: boolean }>('/api/auth/options').then((o) => ({ ...o, google: o.google && googleOffered }));
+export const login = (username: string, password: string) => api<Signed>('/api/auth/login', json('POST', { username, password })).then(signedIn);
+export const register = (b: { username: string; email: string; password: string; name: string }) =>
+  api<Signed>('/api/auth/register', json('POST', b)).then(signedIn);
+export const logout = () => apiVoid('/api/auth/logout', { method: 'POST' }).finally(() => setAppSession({ token: '', mediaKey: '' }));
 export const updateMe = (b: { name?: string; email?: string; profile?: Profile }) => api<Me>('/api/me', json('PATCH', b));
-export const changePassword = (current: string, next: string) => api<Me>('/api/me/password', json('POST', { current, new: next }));
+export const changePassword = (current: string, next: string) => api<Signed>('/api/me/password', json('POST', { current, new: next })).then(signedIn);
 export const unlinkGoogle = () => api<Me>('/api/me/unlink-google', { method: 'POST' });
-const BASE = import.meta.env.VITE_API_URL ?? '';
-export const googleUrl = (mode: 'login' | 'link', next = '/') => `${BASE}/api/auth/google/start?mode=${mode}&next=${encodeURIComponent(next)}`;
+/** Google sign-in goes through the browser and back to the web app, so the phone apps don't offer it yet. */
+export const googleOffered = !isApp;
+export const googleUrl = (mode: 'login' | 'link', next = '/') => `${apiBase()}/api/auth/google/start?mode=${mode}&next=${encodeURIComponent(next)}`;
 
 // ---------- admin ----------
 export interface AdminUser extends Me {

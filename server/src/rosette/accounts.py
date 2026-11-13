@@ -218,6 +218,52 @@ def user_for_token(db: Session, token: str | None) -> UserRow | None:
     return u
 
 
+# ---------- media links ----------
+# Audio players, PDF viewers and download links fetch files by address, so they can't send the app's token in a
+# header. The app gets a media key instead: tied to its sign-in (it stops working when that ends), only good for
+# reading files (see auth.MEDIA_PATH), and only for a day. It's signed with the server's secret.
+MEDIA_KEY_HOURS = 24
+
+
+def load_secret(settings: Settings) -> bytes:
+    """The server's signing secret: ROSETTE_SECRET_KEY, or a random one kept in data_dir/secret-key."""
+    if settings.secret_key:
+        return settings.secret_key.encode()
+    path = Path(settings.data_dir) / "secret-key"
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(48))
+    return path.read_text().strip().encode()
+
+
+def _sign(secret: bytes, msg: str) -> str:
+    return base64.urlsafe_b64encode(hmac.new(secret, msg.encode(), hashlib.sha256).digest()[:24]).decode().rstrip("=")
+
+
+def media_key(secret: bytes, token: str, hours: int = MEDIA_KEY_HOURS) -> str:
+    """A signed, expiring key for the sign-in whose token this is."""
+    msg = f"{_hash(token)}.{int(time.time()) + hours * 3600}"
+    return f"{msg}.{_sign(secret, msg)}"
+
+
+def user_for_media_key(db: Session, secret: bytes, key: str | None) -> UserRow | None:
+    parts = (key or "").split(".")
+    if len(parts) != 3 or len(key or "") > 200:
+        return None
+    session_hash, expires, sig = parts
+    if not hmac.compare_digest(sig, _sign(secret, f"{session_hash}.{expires}")):
+        return None
+    if not expires.isdigit() or int(expires) < time.time():
+        return None
+    s = db.get(AuthSession, session_hash)
+    if not s or s.expires_at < now_ms():
+        return None
+    u = db.get(UserRow, s.user_id)
+    return None if not u or u.disabled or u.deleted_at else u
+
+
 def end_session(db: Session, token: str | None) -> None:
     if token:
         s = db.get(AuthSession, _hash(token))

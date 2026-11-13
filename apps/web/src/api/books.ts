@@ -1,6 +1,6 @@
 import type { CustomExercise } from '@rosette/core';
 
-import { api, apiVoid } from './client';
+import { api, apiVoid, mediaUrl } from './client';
 
 export interface Book {
   id: string;
@@ -32,8 +32,7 @@ export interface SharedBook {
   sharedBy: string | null;
 }
 
-const BASE = import.meta.env.VITE_API_URL ?? '';
-export const bookFileUrl = (id: string) => `${BASE}/api/books/${encodeURIComponent(id)}/file`;
+export const bookFileUrl = (id: string) => mediaUrl(`/api/books/${encodeURIComponent(id)}/file`);
 export const listBooks = () => api<Book[]>('/api/books');
 
 export function uploadBook(file: File, meta: { title?: string; short?: string; pages?: number | null }) {
@@ -50,7 +49,7 @@ export const removeBook = (id: string) => apiVoid(`/api/books/${encodeURICompone
 export const restoreBook = (id: string) => api<Book>(`/api/books/${encodeURIComponent(id)}/restore`, { method: 'POST' });
 
 export const listSharedBooks = () => api<SharedBook[]>('/api/shared-books');
-export const sharedBookFileUrl = (id: string) => `${BASE}/api/shared-books/${encodeURIComponent(id)}/file`;
+export const sharedBookFileUrl = (id: string) => mediaUrl(`/api/shared-books/${encodeURIComponent(id)}/file`);
 export const importSharedBook = (id: string) => api<Book>(`/api/shared-books/${encodeURIComponent(id)}/import`, { method: 'POST' });
 export const shareBook = (id: string) =>
   api<SharedBook>(`/api/books/${encodeURIComponent(id)}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });

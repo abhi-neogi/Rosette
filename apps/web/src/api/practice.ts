@@ -7,10 +7,9 @@
 
 import type { PracticeSession } from '@rosette/core';
 
-import { api, apiVoid } from './client';
+import { api, apiBase, apiVoid, isApp, withAuth } from './client';
 
 const QUEUE = 'rosette:practice-queue';
-const BASE = import.meta.env.VITE_API_URL ?? '';
 
 type Waiting = PracticeSession & { owner?: string };
 let owner = '';
@@ -61,9 +60,17 @@ export async function saveSession(s: PracticeSession): Promise<boolean> {
   }
 }
 
-/** For a page that's closing: a beacon outlives the page (fetch might be cancelled). */
+/** For a page that's closing: a beacon outlives the page (fetch might be cancelled). The apps can't put their
+ * token on a beacon, so they use a keepalive request (which also outlives the page). */
 export function beaconSession(s: PracticeSession) {
-  const ok = navigator.sendBeacon?.(BASE + url(s.id), new Blob([JSON.stringify(s)], { type: 'application/json' }));
+  if (isApp) {
+    enqueue(s); // sent again next time unless this gets through
+    void fetch(apiBase() + url(s.id), withAuth({ method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) }))
+      .then((r) => r.ok && writeQueue(readQueue().filter((x) => x.id !== s.id)))
+      .catch(() => {});
+    return;
+  }
+  const ok = navigator.sendBeacon?.(apiBase() + url(s.id), new Blob([JSON.stringify(s)], { type: 'application/json' }));
   if (!ok) enqueue(s);
 }
 

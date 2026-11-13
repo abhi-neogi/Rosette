@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     public_url: str = ""
     # Google sign-in (OAuth client of type "Web application"). Or put the JSON file Google gives you at
     # data_dir/google-oauth.json. Its redirect address must be <public url>/api/auth/google/callback.
+    # Signs media links for the phone apps. Empty: a random one is kept in data_dir/secret-key.
+    secret_key: str = ""
+    # Pages allowed to call the API from another origin with a token (never cookies): the phone apps' WebViews
+    # (Capacitor serves the app from https://localhost on Android and capacitor://localhost on iOS).
+    app_origins: tuple[str, ...] = ("capacitor://localhost", "https://localhost", "http://localhost")
     google_client_id: str = ""
     google_client_secret: str = ""
 

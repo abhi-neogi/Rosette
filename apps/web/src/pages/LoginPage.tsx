@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { getAuthOptions, googleUrl, login, register, safeNext } from '../api/account';
+import { isApp } from '../api/client';
+import ServerBox from '../components/ServerBox';
 import './AccountPages.css';
 
 export default function LoginPage() {
@@ -111,6 +113,7 @@ export default function LoginPage() {
         )}
       </form>
       {mode === 'in' && <p className="muted small">Forgot your password? Ask the site’s admin for a new one.</p>}
+      {isApp && <ServerBox />}
     </div>
   );
 }
