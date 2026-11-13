@@ -11,7 +11,10 @@ import {
   dayKey,
   defaultPattern,
   exerciseKey,
-  exerciseLabel,
+  bestFor,
+  bookExercises,
+  hasQualityChoice,
+  itemLabel,
   fmtClock,
   fmtMinutes,
   nextBeatState,
@@ -19,6 +22,7 @@ import {
   tempoName,
   today,
   type BeatState,
+  type Exercise,
   type GenExercise,
   type PracticeSession,
   type RhythmName,
@@ -28,9 +32,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { bookFileUrl, listBooks, updateBook } from '../api/books';
 import { listPieces } from '../api/pieces';
 import { getPracticeSettings, loadSessions, putPracticeSettings } from '../api/practice';
 import { Metronome, type ClickSound, type Tick } from '../audio/metronome';
+import BookViewer from '../components/BookViewer';
+import BooksDialog, { type BooksView } from '../components/BooksDialog';
 import Generator from '../components/Generator';
 import { toast } from '../components/Toaster';
 import { usePracticeTimer } from '../hooks/usePracticeTimer';
@@ -62,12 +69,17 @@ const PRESETS: [number, number][] = [
 ];
 
 interface ExerciseChoice {
+  /** a book id, or 'free' */
+  book: string;
   id: string; // an exercise id, or 'piece'
   key: string;
   quality: 'major' | 'minor';
+  /** which of a numbered set ("24 studies") */
+  num: number;
   rh: string;
   pieceId: string;
 }
+const EX_DEFAULT: ExerciseChoice = { book: 'free', id: 'free-scale', key: 'C', quality: 'major', num: 1, rh: 'i m', pieceId: '' };
 
 export default function PracticePage() {
   // ---------- metronome ----------
@@ -100,9 +112,18 @@ export default function PracticePage() {
 
   // ---------- what's practised ----------
   const pieces = useQuery({ queryKey: ['pieces'], queryFn: listPieces });
-  const [ex, setEx] = usePref<ExerciseChoice>('rosette:practice-exercise', { id: 'free-scale', key: 'C', quality: 'major', rh: 'i m', pieceId: '' });
-  const exercise = FREE_EXERCISES.find((e) => e.id === ex.id);
-  const piece = ex.id === 'piece' ? pieces.data?.find((p) => p.id === ex.pieceId) : undefined;
+  const books = useQuery({ queryKey: ['books'], queryFn: listBooks });
+  const [savedEx, setEx] = usePref<ExerciseChoice>('rosette:practice-exercise', EX_DEFAULT);
+  const ex: ExerciseChoice = { ...EX_DEFAULT, ...savedEx };
+  const book = ex.book === 'free' ? null : (books.data?.find((b) => b.id === ex.book) ?? null);
+  const bookId = book ? book.id : 'free';
+  const list: Exercise[] = useMemo(() => (book ? bookExercises(book) : FREE_EXERCISES), [book]);
+  const exercise: Exercise | undefined = ex.id === 'piece' && !book ? undefined : (list.find((e) => e.id === ex.id) ?? list[0]);
+  const piece = ex.id === 'piece' && !book ? pieces.data?.find((p) => p.id === ex.pieceId) : undefined;
+  const exKeyOf = (e: Exercise) => (e.keys ? (e.keys.includes(ex.key) ? ex.key : e.keys[0]) : null);
+  const exNum = exercise?.count ? Math.max(1, Math.min(exercise.count, ex.num || 1)) : null;
+  const [booksView, setBooksView] = useState<BooksView | null>(null);
+  const [pageOnScreen, setPageOnScreen] = useState<number | null>(null);
   const [genEx, setGenEx] = useState<GenExercise | null>(null);
 
   // ---------- log ----------
@@ -134,9 +155,13 @@ export default function PracticePage() {
         ? { itemId: e.id, book: e.book, kind: genEx.kind, title: genEx.label, exKey: e.id + '|' + genEx.key, key: genEx.settings.root, rh: ex.rh }
         : null;
     }
-    const o = { key: e.keys ? ex.key : null, quality: e.quality ? ex.quality : null };
-    return { itemId: e.id, book: e.book, kind: e.kind, title: exerciseLabel(e, o), exKey: exerciseKey(e.id, o), key: o.key, quality: o.quality, rh: e.rh ? ex.rh : null };
-  }, [ex, exercise, piece, genEx]);
+    const key = exKeyOf(e),
+      quality = hasQualityChoice(e) ? ex.quality : null;
+    return {
+      itemId: e.id, book: e.book, kind: e.kind, title: itemLabel(e, key, quality, exNum), exKey: exerciseKey(e.id, { key, quality, num: exNum }),
+      key, quality, num: exNum, rh: e.rh ? (e.rh.includes(ex.rh) ? ex.rh : e.rh[0]) : null,
+    }; // prettier-ignore
+  }, [ex.id, ex.key, ex.quality, ex.rh, exNum, exercise, piece, genEx]); // eslint-disable-line react-hooks/exhaustive-deps
   const { setExercise } = timer;
   useEffect(() => {
     if (sessionInfo) setExercise(sessionInfo);
@@ -447,27 +472,64 @@ export default function PracticePage() {
           {/* ---------- exercise ---------- */}
           <section className="card" aria-labelledby="exH">
             <h2 id="exH">What you're practising</h2>
-            <select value={ex.id} aria-label="Exercise" onChange={(e) => setEx({ ...ex, id: e.target.value })}>
-              <optgroup label="Free practice">
-                {FREE_EXERCISES.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.title}
-                  </option>
+            {books.data && !books.data.length && (
+              <div className="books-welcome">
+                <b>Add your practice books</b>
+                <p className="small">Upload a PDF of a method book or studies to practise from its pages and track each exercise. Free practice works without one.</p>
+                <button className="btn sm primary" onClick={() => setBooksView({ v: 'upload' })}>
+                  Upload a PDF
+                </button>
+              </div>
+            )}
+            <div className="book-row">
+              <div className="seg" role="group" aria-label="Book">
+                {(books.data ?? []).map((b) => (
+                  <button key={b.id} aria-pressed={bookId === b.id} title={b.title} onClick={() => setEx({ ...ex, book: b.id, id: '' })}>
+                    {b.short}
+                  </button>
                 ))}
-              </optgroup>
-              <option value="piece">A piece from your library</option>
-            </select>
-            {exercise?.keys && (
+                <button aria-pressed={bookId === 'free'} onClick={() => setEx({ ...ex, book: 'free', id: ex.book === 'free' ? ex.id : 'free-gen' })}>
+                  Free practice
+                </button>
+              </div>
+              <button className="btn sm" onClick={() => setBooksView({ v: books.data?.length ? 'mine' : 'upload' })} title="Upload, rename or remove books">
+                ＋ Books
+              </button>
+            </div>
+            <div className="row">
+              <select value={ex.id === 'piece' && !book ? 'piece' : exercise?.id} aria-label="Exercise" onChange={(e) => setEx({ ...ex, id: e.target.value, num: 1 })}>
+                {[...new Set(list.map((e) => e.group))].map((g) => (
+                  <optgroup key={g} label={g}>
+                    {list
+                      .filter((e) => e.group === g)
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.title}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+                {!book && <option value="piece">A piece from your library</option>}
+              </select>
+              {book && (
+                <button className="btn sm" onClick={() => setBooksView({ v: 'exercises', id: book.id })} title="Add or remove exercises in this book">
+                  Exercises…
+                </button>
+              )}
+            </div>
+            {exercise?.keys && (exercise.keys.length > 1 || hasQualityChoice(exercise)) && (
               <div className="row">
-                <label>
-                  Key{' '}
-                  <select value={ex.key} onChange={(e) => setEx({ ...ex, key: e.target.value })}>
-                    {exercise.keys.map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </label>
-                {exercise.quality && (
+                {exercise.keys.length > 1 && (
+                  <label>
+                    Key{' '}
+                    <select value={exKeyOf(exercise) ?? ''} onChange={(e) => setEx({ ...ex, key: e.target.value })}>
+                      {exercise.keys.map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {hasQualityChoice(exercise) && (
                   <div className="seg" role="group" aria-label="Major or minor">
                     {(['major', 'minor'] as const).map((q) => (
                       <button key={q} aria-pressed={ex.quality === q} onClick={() => setEx({ ...ex, quality: q })}>
@@ -478,17 +540,30 @@ export default function PracticePage() {
                 )}
               </div>
             )}
+            {exercise?.count && (
+              <label className="row">
+                No.{' '}
+                <input
+                  type="number"
+                  min={1}
+                  max={exercise.count}
+                  value={exNum ?? 1}
+                  onChange={(e) => setEx({ ...ex, num: Math.max(1, Math.min(exercise.count!, +e.target.value || 1)) })}
+                />
+                <span className="muted small">of {exercise.count}</span>
+              </label>
+            )}
             {exercise?.rh && (
               <label className="row">
                 Right hand{' '}
-                <select value={ex.rh} onChange={(e) => setEx({ ...ex, rh: e.target.value })}>
+                <select value={exercise.rh.includes(ex.rh) ? ex.rh : exercise.rh[0]} onChange={(e) => setEx({ ...ex, rh: e.target.value })}>
                   {exercise.rh.map((r) => (
                     <option key={r}>{r}</option>
                   ))}
                 </select>
               </label>
             )}
-            {ex.id === 'piece' && (
+            {ex.id === 'piece' && !book && (
               <div className="row">
                 <select value={ex.pieceId} aria-label="Piece" onChange={(e) => setEx({ ...ex, pieceId: e.target.value })}>
                   <option value="">Choose a piece…</option>
@@ -508,8 +583,42 @@ export default function PracticePage() {
                 )}
               </div>
             )}
+            {exercise && (book || exercise.bpm) && (
+              <div className="ex-meta small">
+                {book && exercise.page && (
+                  <span>
+                    <b>{book.short}</b> · PDF page {exercise.page}
+                  </span>
+                )}
+                {exercise.bpm && (
+                  <>
+                    <span>
+                      Book speed <b className="mono">♩ = {exercise.bpm}</b>
+                      {exercise.sub === '16' ? ' in sixteenths' : exercise.sub === '8' ? ' in eighths' : ''}
+                    </span>
+                    <button
+                      className="btn sm"
+                      onClick={() => {
+                        set({ bpm: exercise.bpm!, rhythm: exercise.sub === '16' ? '4' : exercise.sub === '8' ? '2' : prefs.rhythm });
+                        toast('Tempo set to the book marking');
+                      }}
+                    >
+                      Use book speed
+                    </button>
+                  </>
+                )}
+                {(() => {
+                  const best = bestFor(log, exercise.id, exKeyOf(exercise));
+                  return best ? (
+                    <span>
+                      Your best <b className="mono">{best.bpm} BPM</b> · score {best.score}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+            )}
             {exercise?.tip && <p className="tip small">{exercise.tip}</p>}
-            {ex.id === 'piece' && <p className="tip small">Practising on the piece's own page (● Practice) logs the time there too.</p>}
+            {ex.id === 'piece' && !book && <p className="tip small">Practising on the piece's own page (● Practice) logs the time there too.</p>}
           </section>
 
           {/* ---------- session ---------- */}
@@ -586,7 +695,31 @@ export default function PracticePage() {
         </div>
       </div>
 
-      {exercise?.gen && (
+      {book && exercise?.page && (
+        <BookViewer
+          url={bookFileUrl(book.id)}
+          title={book.title}
+          start={exercise.page}
+          rememberKey={`${book.id}|${exercise.id}${exNum ? '|' + exNum : ''}`}
+          onPage={setPageOnScreen}
+          onPages={(n) => {
+            if (book.pages !== n) void updateBook(book.id, { pages: n }).then(() => books.refetch());
+          }}
+        />
+      )}
+
+      {booksView && (
+        <BooksDialog
+          books={books.data ?? []}
+          view={booksView}
+          pageOnScreen={book && pageOnScreen ? { bookId: book.id, page: pageOnScreen } : null}
+          onView={setBooksView}
+          onClose={() => setBooksView(null)}
+          onAdded={(id) => setEx({ ...ex, book: id, id: '' })}
+        />
+      )}
+
+      {!book && exercise?.gen && (
         <section className="card gen-card" aria-labelledby="genH">
           <h2 id="genH">Scales, modes, intervals & chords</h2>
           <Generator M={M} metro={{ beats: prefs.beats, unit: prefs.unit, rhythm: M.rhythm }} onExercise={setGenEx} />

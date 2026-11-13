@@ -1,0 +1,14 @@
+.bookviewer { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.bv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bv-title { flex: 1 1 160px; min-width: 0; font-weight: 600; }
+.bv-turn { display: inline-flex; align-items: center; gap: 6px; }
+.bv-turn .btn { width: 40px; padding: 0; font-size: 18px; }
+.bv-page { font: 500 13px var(--font-mono); color: var(--muted); min-width: 12ch; text-align: center; }
+.bookviewer a.btn { text-decoration: none; }
+.bv-pages { display: flex; justify-content: center; gap: 12px; min-height: 160px; }
+.bv-pages canvas { display: block; background: #fffcf6; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); max-width: 100%; height: auto !important; }
+.bv-keys kbd { font: 500 11px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.bookviewer.full { margin: 0; border-radius: 0; border: 0; height: 100vh; padding: 12px 16px; background: var(--bg); }
+.bookviewer.full .bv-pages { flex: 1; align-items: center; overflow: hidden; }
+.bookviewer.full .bv-pages canvas { height: 100% !important; width: auto; max-height: 100%; }
+@media (hover: none) { .bv-keys { display: none; } }

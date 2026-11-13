@@ -77,3 +77,17 @@ describe('practice log', () => {
     expect(dayKey(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
   });
 });
+
+describe('book exercises', () => {
+  it('lists a known book’s built-in exercises, then the user’s own', async () => {
+    const { bookExercises } = await import('../src');
+    const seg = bookExercises({ id: 'segovia', template: 'segovia', exercises: [{ id: 'x1', title: 'Extra', page: 10, kind: 'scale', key: 'C' }] });
+    expect(seg).toHaveLength(25);
+    expect(seg[0]).toMatchObject({ id: 'seg-1', book: 'segovia', title: 'C major', page: 3 });
+    expect(seg[24]).toMatchObject({ id: 'x1', custom: true, keys: ['C'], mode: 'major', group: 'My exercises', continuous: true });
+  });
+  it('offers "Read through" for a book with no exercises yet', async () => {
+    const { bookExercises } = await import('../src');
+    expect(bookExercises({ id: 'b-1', template: null, exercises: [] }).map((e) => e.id)).toEqual(['read-b-1']);
+  });
+});

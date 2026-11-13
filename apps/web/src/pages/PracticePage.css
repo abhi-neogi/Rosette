@@ -73,3 +73,9 @@
 .today li span:last-child { font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
 .gen-card { margin-top: 16px; }
 .gen-card .generator { margin-top: 0; padding-top: 0; border-top: 0; }
+.book-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.books-welcome { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: var(--bg); }
+.books-welcome p { margin: 6px 0 10px; }
+.ex-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--muted); margin-top: 10px; }
+.ex-meta b { color: var(--ink); font-weight: 500; }
+.practice input[type='number'] { width: 76px; }

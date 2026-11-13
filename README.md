@@ -25,6 +25,10 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   woodblock or beep, count-in, speed trainer), what you're practising (any scale, a passage, a piece from your
   library), and a session timer that logs your practice with notes and today's total against a daily goal.
   Practice saved while the server can't be reached waits in the browser and is sent later.
+- **Practice books**: upload PDFs of method books and studies (their bookmarks can become exercises), add
+  exercises (a title and a page, optionally a key or a numbered set), and practise with the book's page next to the
+  metronome (turn pages, full screen with two pages side by side). Built-in exercise lists for Segovia's scales, a
+  graded scales-and-arpeggios book and the Giuliani studies, with the books' marked speeds.
 - **Exercise generator** (practice room): scales (major, three minors, pentatonics, blues, whole tone, chromatic),
   the seven modes, intervals, triads and 7th chords in any key and 1–3 octaves, spelled correctly for the key and
   drawn as notation and tab in the metronome's rhythm. Fingered with Segovia's 2-3-4-3-3 shape, three notes per
@@ -85,7 +89,7 @@ Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `
 ### Bringing over the original app's library
 
 If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices, tempos and
-practice log can be copied in. The old folder is only read, and running it again skips what's already there:
+practice log and practice books can be copied in. The old folder is only read, and running it again skips what's already there:
 
 ```sh
 pnpm import-legacy ~/Documents/Projects/SheetMusicHelper            # preview

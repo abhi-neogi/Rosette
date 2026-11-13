@@ -10,6 +10,10 @@ Removed pieces (music-library/_removed) are left out.
 
 Then its practice log (practice-log.json): every session, with practice on the Tabs page linked to the imported
 piece, and the daily goal. Sessions already imported (same id) are skipped.
+
+Then its practice books (books/ with books.json): each PDF with its title, short name, page count, built-in
+exercise list and the user's own exercises, keeping its id (so practice log entries for "segovia" still match).
+Books already imported (same id) are skipped.
 """
 
 import argparse
@@ -24,7 +28,7 @@ from sqlalchemy import select
 from ..auth import LOCAL_USER
 from ..config import Settings, get_settings
 from ..db import Database, migrate
-from ..models import Piece, PracticeSession, UserPrefs, new_id, now_ms
+from ..models import Book, Piece, PracticeSession, UserPrefs, new_id, now_ms
 from ..storage import BlobStore, open_blob_store
 
 SCORE_TYPES = {".mxl": "application/vnd.recordare.musicxml", ".musicxml": "application/xml", ".xml": "application/xml"}
@@ -38,6 +42,8 @@ class Report:
     sessions: int = 0  # practice sessions imported
     sessions_skipped: int = 0
     sessions_linked: int = 0  # sessions on the Tabs page linked to an imported piece
+    books: list[str] = field(default_factory=list)
+    books_skipped: int = 0
 
 
 def _int(v) -> int | None:
@@ -127,6 +133,7 @@ def import_library(old_root: Path, settings: Settings, user_id: str = LOCAL_USER
                 s.rollback()
                 rep.problems.append(f"{folder.name}: {e}")
         import_log(Path(old_root).expanduser(), s, user_id, apply, rep)
+        import_books(Path(old_root).expanduser(), s, blobs, user_id, apply, rep)
     db.engine.dispose()
     return rep
 
@@ -185,6 +192,48 @@ def import_log(root: Path, s, user_id: str, apply: bool, rep: Report) -> None:
         s.commit()
 
 
+def import_books(root: Path, s, blobs: BlobStore, user_id: str, apply: bool, rep: Report) -> None:
+    from ..api.books import BOOK_ID, clean_exercises
+
+    index = root / "books" / "books.json"
+    if not index.is_file():
+        return
+    for old in json.loads(index.read_text()).get("books") or []:
+        bid = str(old.get("id") or "")
+        pdf = root / "books" / Path(str(old.get("file") or "")).name
+        if not BOOK_ID.match(bid) or not pdf.is_file():
+            if bid:
+                rep.problems.append(f"book {bid}: file missing")
+            continue
+        if s.get(Book, (user_id, bid)):
+            rep.books_skipped += 1
+            continue
+        rep.books.append(old.get("title") or bid)
+        if not apply:
+            continue
+        data = pdf.read_bytes()
+        key = f"users/{user_id}/books/{bid}.pdf"
+        blobs.put(key, data, "application/pdf")
+        template = old.get("template") if old.get("template") in ("segovia", "grades", "giuliani") else None
+        s.add(
+            Book(
+                user_id=user_id,
+                id=bid,
+                title=str(old.get("title") or bid)[:200],
+                short=str(old.get("short") or old.get("title") or bid)[:40],
+                file_key=key,
+                size=len(data),
+                pages=_int(old.get("pages")),
+                template=template,
+                exercises=clean_exercises(old.get("exercises") or []),
+                source={"importedFrom": "SheetMusicHelper", "file": pdf.name},
+                created_at=_int(old.get("added")) or now_ms(),
+            )
+        )
+    if apply:
+        s.commit()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("old_root", type=Path, help="the SheetMusicHelper folder")
@@ -205,7 +254,13 @@ def main(argv: list[str] | None = None) -> int:
             f"{verb} {rep.sessions} practice sessions ({rep.sessions_linked} linked to their pieces)"
             + (f"; {rep.sessions_skipped} already in Rosette" if rep.sessions_skipped else "")
         )
-    if not args.apply and (rep.imported or rep.sessions):
+    if rep.books or rep.books_skipped:
+        print(
+            f"{verb} {len(rep.books)} practice books"
+            + (": " + ", ".join(rep.books) if rep.books else "")
+            + (f"; {rep.books_skipped} already in Rosette" if rep.books_skipped else "")
+        )
+    if not args.apply and (rep.imported or rep.sessions or rep.books):
         print("Run again with --apply to import them.")
     return 1 if rep.problems else 0
 

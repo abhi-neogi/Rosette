@@ -87,3 +87,25 @@ class UserPrefs(Base):
 
     user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     practice: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class Book(Base):
+    """A practice book (a PDF) of one user. Ids are per user, so the known books keep the ids the practice log
+    uses ("segovia", "grades", "giuliani"). `template` names a built-in exercise list (packages/core catalog);
+    `exercises` are the user's own (a title and a page each)."""
+
+    __tablename__ = "books"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    short: Mapped[str] = mapped_column(String(40))
+    file_key: Mapped[str] = mapped_column(String(400))
+    size: Mapped[int] = mapped_column(Integer)
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    template: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exercises: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
+    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)

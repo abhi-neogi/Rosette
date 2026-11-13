@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .api import health, pieces, practice
+from .api import books, health, pieces, practice
 from .config import Settings, get_settings
 from .db import Database, migrate
 from .services.recognition import Recognizer
@@ -39,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(pieces.router)
     app.include_router(practice.router)
+    app.include_router(books.router)
 
     # The built web app (production-like runs). In development Vite serves it and forwards /api here.
     dist = settings.web_dist
