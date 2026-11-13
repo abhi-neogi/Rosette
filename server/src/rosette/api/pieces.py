@@ -2,9 +2,12 @@
 
 POST  /api/pieces                  upload (multipart "file"): MusicXML is ready at once; a PDF or image is
                                    read in the background (status "reading")
-GET   /api/pieces                  my pieces, recently opened first
+GET   /api/pieces                  my pieces, recently opened first (removed ones left out)
 GET   /api/pieces/{id}             one piece (ask again until status is "ready" or "failed")
-PATCH /api/pieces/{id}             change title / composer, or mark it opened
+PATCH /api/pieces/{id}             change title / composer / parts and bars, or mark it opened
+DELETE /api/pieces/{id}            remove it from the library (kept, so it can be restored)
+POST  /api/pieces/{id}/restore     bring a removed piece back
+POST  /api/pieces/{id}/reread      read a PDF again at the other resolutions (older pieces with one reading)
 GET   /api/pieces/{id}/score       the MusicXML to show
 GET   /api/pieces/{id}/readings/{n}  another reading of a PDF (the app keeps the best version of each bar)
 """
@@ -49,6 +52,11 @@ class PieceOut(CamelModel):
     readings: int = Field(description="How many other readings there are (PDFs)")
     created_at: int
     opened_at: int | None
+    parts: int | None
+    bars: int | None
+    source: dict[str, Any] | None
+    rereading: bool
+    can_reread: bool = Field(description="A PDF with a single reading: reading it again may improve some bars")
     existing: bool = Field(False, description="The same file was uploaded before; this is that piece")
 
     @classmethod
@@ -65,14 +73,31 @@ class PieceOut(CamelModel):
             readings=len(p.reading_keys or []),
             created_at=p.created_at,
             opened_at=p.opened_at,
+            parts=p.parts,
+            bars=p.bars,
+            source=p.source,
+            rereading=bool(p.rereading),
+            can_reread=_can_reread(p),
             existing=existing,
         )
+
+
+def _can_reread(p: Piece) -> bool:
+    return (
+        p.status == "ready"
+        and p.from_omr
+        and PurePosixPath(p.original_name).suffix.lower() == ".pdf"
+        and not p.reading_keys
+        and not p.rereading
+    )
 
 
 class PieceUpdate(CamelModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     composer: str | None = Field(None, max_length=200)
     opened: bool | None = Field(None, description="true: record that the piece was just opened")
+    parts: int | None = Field(None, ge=0, le=100)
+    bars: int | None = Field(None, ge=0, le=100000)
 
 
 class PieceEdits(CamelModel):
@@ -97,9 +122,10 @@ Blobs = Annotated[BlobStore, Depends(deps.blobs)]
 Me = Annotated[User, Depends(current_user)]
 
 
-def _get(db: Session, me: User, piece_id: str) -> Piece:
+def _get(db: Session, me: User, piece_id: str, removed: bool = False) -> Piece:
+    """The user's piece. Someone else's looks the same as a missing one; a removed one only when asked for."""
     p = db.get(Piece, piece_id)
-    if not p or p.user_id != me.id:  # someone else's piece looks the same as a missing one
+    if not p or p.user_id != me.id or (p.deleted_at is not None) != removed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Piece not found")
     return p
 
@@ -142,6 +168,7 @@ async def upload(
             Piece.original_name == name,
             Piece.original_size == len(data),
             Piece.status != "failed",
+            Piece.deleted_at.is_(None),
         )
     ).first()
     if same:
@@ -174,7 +201,7 @@ async def upload(
 
 @router.get("", response_model=list[PieceOut])
 def list_pieces(db: Db, me: Me) -> list[PieceOut]:
-    rows = db.scalars(select(Piece).where(Piece.user_id == me.id)).all()
+    rows = db.scalars(select(Piece).where(Piece.user_id == me.id, Piece.deleted_at.is_(None))).all()
     rows = sorted(rows, key=lambda p: max(p.opened_at or 0, p.created_at), reverse=True)
     return [PieceOut.of(p) for p in rows]
 
@@ -193,7 +220,38 @@ def update_piece(piece_id: str, body: PieceUpdate, db: Db, me: Me) -> PieceOut:
         p.composer = body.composer.strip()
     if body.opened:
         p.opened_at = now_ms()
+    if body.parts is not None:
+        p.parts = body.parts
+    if body.bars is not None:
+        p.bars = body.bars
     db.commit()
+    return PieceOut.of(p)
+
+
+@router.delete("/{piece_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_piece(piece_id: str, db: Db, me: Me) -> None:
+    # Removed pieces keep their files and choices, so "Undo" can bring them back. (A clean-up of pieces removed
+    # long ago, and deleting a user's data for good, come with accounts.)
+    _get(db, me, piece_id).deleted_at = now_ms()
+    db.commit()
+
+
+@router.post("/{piece_id}/restore", response_model=PieceOut)
+def restore_piece(piece_id: str, db: Db, me: Me) -> PieceOut:
+    p = _get(db, me, piece_id, removed=True)
+    p.deleted_at = None
+    db.commit()
+    return PieceOut.of(p)
+
+
+@router.post("/{piece_id}/reread", response_model=PieceOut, status_code=status.HTTP_202_ACCEPTED)
+def reread_piece(piece_id: str, request: Request, db: Db, me: Me) -> PieceOut:
+    p = _get(db, me, piece_id)
+    if not _can_reread(p):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only a PDF read once can be read again.")
+    p.rereading, p.error = True, None
+    db.commit()
+    request.app.state.recognizer.submit_reread(p.id)
     return PieceOut.of(p)
 
 

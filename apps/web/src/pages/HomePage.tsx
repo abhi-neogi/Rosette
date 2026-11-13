@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import { getHealth } from '../api/client';
-import { ACCEPT, listPieces, uploadPiece, type Piece } from '../api/pieces';
+import { ACCEPT, listPieces, uploadPiece } from '../api/pieces';
+import PieceList from '../components/PieceList';
 import './HomePage.css';
 
 export default function HomePage() {
@@ -64,23 +65,8 @@ export default function HomePage() {
         {pieces.isPending && <p className="muted">Loading…</p>}
         {pieces.isError && <p className="error">Couldn't load your pieces: {pieces.error.message}</p>}
         {pieces.data?.length === 0 && <p className="muted">Nothing yet. Add a piece above.</p>}
-        <ul>
-          {pieces.data?.map((p) => (
-            <li key={p.id}>
-              <Link to={`/pieces/${p.id}`}>
-                <span className="t">{p.title}</span>
-                <span className="muted small">{subtitle(p)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {!!pieces.data?.length && <PieceList pieces={pieces.data} />}
       </section>
     </>
   );
-}
-
-function subtitle(p: Piece) {
-  if (p.status === 'reading') return 'Reading the score…';
-  if (p.status === 'failed') return "Couldn't be read";
-  return [p.composer, p.fromOmr ? 'from ' + p.originalName : 'MusicXML'].filter(Boolean).join(' · ');
 }

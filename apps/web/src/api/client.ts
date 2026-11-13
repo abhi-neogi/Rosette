@@ -13,7 +13,7 @@ export class ApiError extends Error {
 // The API's address. Empty = same origin (Vite forwards /api in development). The phone apps will set it.
 const BASE = import.meta.env.VITE_API_URL ?? '';
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(BASE + path, init);
   if (!r.ok) {
     let message = `Something went wrong (${r.status})`;
@@ -25,7 +25,16 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(message, r.status);
   }
-  return (await r.json()) as T;
+  return r;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await (await request(path, init)).json()) as T;
+}
+
+/** A request with no answer to read (204 No Content). */
+export async function apiVoid(path: string, init?: RequestInit): Promise<void> {
+  await request(path, init);
 }
 
 export async function apiBytes(path: string): Promise<ArrayBuffer> {

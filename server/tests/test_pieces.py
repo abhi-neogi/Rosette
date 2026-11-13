@@ -10,12 +10,12 @@ from rosette.services.audiveris import Reading, RecognitionError
 XML = b'<?xml version="1.0"?><score-partwise version="3.1"><part-list/></score-partwise>'
 
 
-def fake_reader(settings, data, ext):
+def fake_reader(settings, data, ext, dpis=None):
     assert data.startswith(b"%PDF")
     return [Reading(400, b"MXL-400", 1), Reading(350, b"MXL-350", 1), Reading(300, b"MXL-300", 1)]
 
 
-def failing_reader(settings, data, ext):
+def failing_reader(settings, data, ext, dpis=None):
     raise RecognitionError("Audiveris couldn't read any music from this file.")
 
 

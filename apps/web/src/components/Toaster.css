@@ -1,0 +1,11 @@
+.toast {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 14px;
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
+  max-width: calc(100vw - 32px); box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.toast button {
+  border: 0; background: transparent; color: var(--accent); font: 600 14px var(--font-body);
+  min-height: 32px; padding: 0 4px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.04em;
+}
+@media (max-width: 640px) { .toast { bottom: calc(132px + env(safe-area-inset-bottom)); border-radius: 14px; } }

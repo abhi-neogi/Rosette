@@ -46,5 +46,15 @@ class Piece(Base):
     choices_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # how the piece is set up: style, tuning, capo, highest fret, octave, part shown...
     settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # shown in the library: how many guitar parts and bars (recorded when the piece is first opened)
+    parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # where it came from (a book and its pages, an import) and things later modules use (videos)
+    source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # a PDF being read again at more resolutions (the piece stays usable meanwhile)
+    rereading: Mapped[bool] = mapped_column(Boolean, default=False)
+    # removed from the library (kept, so it can be restored)
+    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (Index("ix_pieces_user_created", "user_id", "created_at"),)

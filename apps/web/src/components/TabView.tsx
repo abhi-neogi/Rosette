@@ -231,7 +231,9 @@ function Bar({ B, x0, mw, sx, isLast, solution, part, showFingers, lastPos, cust
   if (B.events.length) acts.push({ text: '↻', label: `Other fingering for bar ${label}`, action: 'variant' });
   if (custom) acts.push({ text: '×', label: `Undo my choices in bar ${label}`, action: 'reset', cls: 'reset' });
   acts.push({ text: '✎', label: `Edit bar ${label}: add or remove notes`, action: 'edit' });
-  if (B.m.suspect) acts.push({ text: '⚠', label: `Bar ${label} may have been misread: check it`, action: 'check', cls: 'warn' });
+  // a doubtful bar the user has fixed (added notes to) isn't flagged any more, as in the "bars to check" count
+  if (B.m.suspect && !part.notes.some((n) => n.added && n.measure === mi))
+    acts.push({ text: '⚠', label: `Bar ${label} may have been misread: check it`, action: 'check', cls: 'warn' });
   return (
     <g>
       <line className="bar" x1={x0 + mw} x2={x0 + mw} y1={TOP} y2={TAB_BOTTOM} />

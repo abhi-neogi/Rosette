@@ -15,7 +15,8 @@
     "test:server": "cd server && uv run pytest -q",
     "lint": "pnpm -r lint && cd server && uv run ruff check . && uv run ruff format --check .",
     "typecheck": "pnpm -r typecheck",
-    "format": "prettier --write . && cd server && uv run ruff format ."
+    "format": "prettier --write . && cd server && uv run ruff format .",
+    "import-legacy": "cd server && PYTHONPATH=src uv run python -m rosette.tools.import_legacy"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

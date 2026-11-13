@@ -18,11 +18,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { getEdits, getPiece, getScoreFiles, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
+import { getEdits, getPiece, getScoreFiles, rereadPiece, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
 import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
+import LibraryDrawer from '../components/LibraryDrawer';
 import NotePopover from '../components/NotePopover';
 import TabView, { type BarAction } from '../components/TabView';
+import { toast } from '../components/Toaster';
 import { usePref } from '../hooks/usePref';
 import { useTabEditor } from '../hooks/useTabEditor';
 import { useWidth } from '../hooks/useWidth';
@@ -48,9 +50,19 @@ export default function PiecePage() {
     queryKey: ['piece', id],
     queryFn: () => getPiece(id),
     // while Audiveris is reading the file, ask again every two seconds
-    refetchInterval: (q) => (q.state.data?.status === 'reading' ? 2000 : false),
+    refetchInterval: (q) => (q.state.data?.status === 'reading' || q.state.data?.rereading ? 2000 : false),
   });
   const ready = piece.data?.status === 'ready';
+  // reading a PDF again finished: load the score again with its new readings (choices still fit: same score)
+  const readings = piece.data?.readings ?? 0;
+  const seen = useRef(readings);
+  useEffect(() => {
+    if (readings > seen.current) {
+      seen.current = readings;
+      void qc.invalidateQueries({ queryKey: ['score', id] });
+      toast(`Read again: ${readings} more ${readings === 1 ? 'reading' : 'readings'}; the best version of each bar is used.`);
+    }
+  }, [readings, id, qc]);
   const loaded = useQuery({
     queryKey: ['score', id],
     queryFn: () => loadScore(piece.data!),
@@ -65,11 +77,11 @@ export default function PiecePage() {
   const p = piece.data;
   if (p.status === 'reading') return <Reading piece={p} />;
   if (p.status === 'failed') return <Problem text={p.error || "This file couldn't be read."} />;
-  if (loaded.isPending) return <p className="muted">Opening {p.title}…</p>;
+  if (loaded.isPending || loaded.isFetching) return <p className="muted">Opening {p.title}…</p>;
   if (loaded.isError) return <Problem text={loaded.error.message} />;
   return (
     <Workspace
-      key={p.id}
+      key={p.id + ':' + loaded.dataUpdatedAt}
       piece={p}
       score={loaded.data.score}
       xml={loaded.data.xml}
@@ -123,26 +135,24 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const [synth, setSynth] = usePref('rosette:synth', false);
   const [countIn, setCountIn] = usePref('rosette:countIn', true);
   const [view, setView] = usePref<'tab' | 'sheet'>('rosette:view', 'tab');
-  const [bpm, setBpm] = usePref(`rosette:bpm:${piece.id}`, score.tempo?.bpm ?? 80);
   const [fromBar, setFromBar] = useState(0);
   const [loopOn, setLoopOn] = useState(false);
   const [loopTo, setLoopTo] = useState(0);
   const [selected, setSelected] = useState<{ id: string; rect: DOMRect } | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [library, setLibrary] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const qc = useQueryClient();
+  const bpm = settings.bpm;
+  const setBpm = (v: number) => ed.set({ bpm: Math.max(20, Math.min(300, Math.round(v) || 80)) });
   const [ref, width] = useWidth<HTMLDivElement>();
 
   const player = useMemo(() => new Player(), []);
   const snap = useSyncExternalStore(player.subscribe, player.getSnapshot);
   useEffect(() => () => player.stop(), [player]);
 
-  const say = useCallback((text: string) => text && setToast({ text, n: Date.now() }), []);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const say = useCallback((text: string) => toast(text), []);
 
   const ms = part.measures;
   const loop = loopOn ? { a: fromBar, b: Math.max(fromBar, Math.min(ms.length - 1, loopTo)) } : null;
@@ -153,7 +163,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
     if (marked.current) return;
     marked.current = true;
     const fromFile = piece.title === piece.originalName.replace(/\.[^.]+$/, '');
-    const body: Parameters<typeof updatePiece>[1] = { opened: true };
+    const body: Parameters<typeof updatePiece>[1] = { opened: true, parts: score.parts.length, bars: score.parts[0].measures.length };
     if (fromFile && score.title) body.title = score.title;
     if (!piece.composer && score.composer) body.composer = score.composer;
     updatePiece(piece.id, body).then(onRenamed, () => {});
@@ -244,7 +254,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   // keyboard: Space play/stop, L loop, V view, ← → a bar back/forward, - + tempo
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || editing != null || selected) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || editing != null || selected || library) return;
     const t = e.target as HTMLElement;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable) return;
     const onButton = t.tagName === 'BUTTON' || t.getAttribute('role') === 'button';
@@ -253,6 +263,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
       e.preventDefault();
       toggle();
     } else if (e.key === 'l' || e.key === 'L') toggleLoop();
+    else if (e.key === 'o' || e.key === 'O') setLibrary(true);
     else if (e.key === 'v' || e.key === 'V') setView(view === 'tab' ? 'sheet' : 'tab');
     else if (e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -310,12 +321,76 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           {score.parts.length === 1 ? '1 guitar part' : `${score.parts.length} guitar parts`} · {ms.length} bars
           {score.tempo && ` · ♩ = ${score.tempo.bpm}`}
         </div>
-        <h1>{title}</h1>
+        {renaming ? (
+          <form
+            className="rename-head"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const t = String(f.get('title') || '').trim() || title;
+              const c = String(f.get('composer') || '').trim();
+              updatePiece(piece.id, { title: t, composer: c }).then(
+                (np) => {
+                  qc.setQueryData(['piece', piece.id], np);
+                  onRenamed();
+                  setRenaming(false);
+                  toast('Saved.');
+                },
+                (err) => toast(err.message),
+              );
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setRenaming(false);
+            }}
+          >
+            <input name="title" defaultValue={title} aria-label="Title" autoFocus />
+            <input name="composer" defaultValue={piece.composer || score.composer} aria-label="Composer" placeholder="Composer" />
+            <button className="btn sm primary">Save</button>
+            <button type="button" className="btn sm" onClick={() => setRenaming(false)}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <div className="title-row">
+            <h1>{title}</h1>
+            <button className="btn sm" onClick={() => setRenaming(true)} aria-label="Rename this piece" title="Rename: title and composer">
+              ✎
+            </button>
+            <button className="btn sm" onClick={() => setLibrary(true)} title="Your pieces (O)">
+              ☰ Library
+            </button>
+          </div>
+        )}
         <p className="muted small">
-          {[piece.composer || score.composer, piece.fromOmr && `read from ${piece.originalName}: check a few bars against the original`]
+          {[
+            piece.composer || score.composer,
+            piece.source?.book &&
+              `from ${piece.source.book.name.replace(/[-_]+/g, ' ')}${piece.source.book.pages ? ' p. ' + piece.source.book.pages : ''}`,
+            piece.fromOmr && `read from ${piece.originalName}: check a few bars against the original`,
+          ]
             .filter(Boolean)
             .join(' · ')}
         </p>
+        {piece.rereading && <p className="small reread">Reading the PDF again at other resolutions… you can keep working meanwhile.</p>}
+        {piece.canReread && (
+          <p className="small reread">
+            This piece was read once.
+            <button
+              className="btn sm"
+              onClick={() =>
+                rereadPiece(piece.id).then(
+                  (np) => {
+                    qc.setQueryData(['piece', piece.id], np);
+                    toast('Reading it again in the background (about a minute).');
+                  },
+                  (err) => toast(err.message),
+                )
+              }
+            >
+              Read it again more carefully
+            </button>
+          </p>
+        )}
       </header>
 
       <section className="controls card">
@@ -552,11 +627,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
         />
       )}
 
-      {toast && (
-        <div className="toast" role="status" key={toast.n}>
-          {toast.text}
-        </div>
-      )}
+      {library && <LibraryDrawer currentId={piece.id} onClose={() => setLibrary(false)} />}
 
       {/* the player: fixed at the bottom, within thumb reach on a phone */}
       <div className="playerbar" role="region" aria-label="Playback">

@@ -22,13 +22,15 @@ export interface PieceSettings extends FingeringSettings {
   part: number;
   /** a bar change also re-fits this many following bars (0 = that bar only) */
   follow: number;
+  /** playback tempo, quarter notes per minute */
+  bpm: number;
 }
 
 const STYLES_OK = new Set(['balanced', 'easy', 'position', 'warm']);
 const TUNINGS_OK = new Set(['standard', 'dropD', 'halfDown', 'dadgad', 'openG', 'openD']);
 
 /** Settings saved with the piece, checked (an old or odd value falls back to the default). */
-export function readSettings(raw: Record<string, unknown> | null | undefined, fallbackStyle: StyleName): PieceSettings {
+export function readSettings(raw: Record<string, unknown> | null | undefined, fallbackStyle: StyleName, defaultBpm = 80): PieceSettings {
   const r = raw || {};
   const num = (k: string, lo: number, hi: number, d: number) => {
     const v = Number(r[k]);
@@ -43,6 +45,7 @@ export function readSettings(raw: Record<string, unknown> | null | undefined, fa
     octave: (['auto', 'written', 'sounding'].includes(r.octave as string) ? r.octave : 'auto') as OctaveMode,
     part: num('part', 0, 99, 0),
     follow: num('follow', 0, 64, 0),
+    bpm: num('bpm', 20, 300, defaultBpm),
   };
 }
 
@@ -60,13 +63,14 @@ export interface TabEditor {
 }
 
 export function useTabEditor(pieceId: string, score: Score, edits: PieceEdits | null, defaultStyle: StyleName): TabEditor {
-  const [settings, setSettings] = useState<PieceSettings>(() => readSettings(edits?.settings, defaultStyle));
+  const defaultBpm = score.tempo?.bpm ?? 80;
+  const [settings, setSettings] = useState<PieceSettings>(() => readSettings(edits?.settings, defaultStyle, defaultBpm));
   const [rev, setRev] = useState(0);
   const [saving, setSaving] = useState<SaveState>('saved');
 
   // one session per part, with the saved choices restored before the first solve
   const sessions = useMemo(() => {
-    const st = readSettings(edits?.settings, defaultStyle);
+    const st = readSettings(edits?.settings, defaultStyle, defaultBpm);
     score.parts.forEach((p) => applyOctave(p, st.octave));
     return score.parts.map((p, i) => {
       const s = new PartSession(p);

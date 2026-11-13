@@ -3,12 +3,5 @@
 .drop h1 { margin: 0 0 8px; font-size: 28px; }
 .drop p { margin: 0 0 16px; }
 .pieces h2 { font: 500 13px var(--font-mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 28px 0 8px; }
-.pieces ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.pieces a {
-  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-height: var(--tap);
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  color: var(--ink); text-decoration: none;
-}
-.pieces a:hover { border-color: var(--accent); }
-.pieces .t { font-weight: 600; }
+.pieces .piecelist { margin-top: 8px; }
 @media (hover: none) { .hide-touch { display: none; } }

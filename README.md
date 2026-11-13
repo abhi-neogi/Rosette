@@ -16,6 +16,8 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
 - **Your own fingering**: try another version of the whole piece, ↻ another fingering for one bar (optionally
   re-fitting the next bars), tap a note to choose its string, fix misread pitches, add or remove notes in a bar
   editor, undo. Choices and settings (tuning, capo, highest fret, octave) are saved with the piece.
+- **Music library**: your pieces with search (accent-insensitive), sorting, rename, remove with Undo, and a library
+  drawer on every piece (O). Older PDFs read once can be read again at more resolutions in the background.
 - **Sheet music view**: the score as standard notation with a following cursor (OpenSheetMusicDisplay).
 - **Playback**: a sampled nylon-string guitar, with tempo, play from any bar, count-in, looping a range of bars,
   a following cursor and three levels of expression. Download the tab as text, or print it.
@@ -69,6 +71,16 @@ Anywhere else: copy `.env.example` to `.env` and set `ROSETTE_AUDIVERIS_PATH`. C
 ### With Docker
 
 Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `.env` settings carry over unchanged.
+
+### Bringing over the original app's library
+
+If you used the original app (SheetMusicHelper), its pieces, scores, readings, fingering choices and tempos can be
+copied in. The old folder is only read, and running it again skips what's already there:
+
+```sh
+pnpm import-legacy ~/Documents/Projects/SheetMusicHelper            # preview
+pnpm import-legacy ~/Documents/Projects/SheetMusicHelper --apply    # import
+```
 
 ## Everyday commands
 

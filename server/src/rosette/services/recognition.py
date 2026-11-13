@@ -23,7 +23,8 @@ from .audiveris import Reading, RecognitionError, read_score
 
 log = logging.getLogger("rosette.recognition")
 
-Reader = Callable[[Settings, bytes, str], list[Reading]]
+# (settings, file bytes, extension, resolutions or None for the usual ones) -> readings, best first
+Reader = Callable[[Settings, bytes, str, tuple[int, ...] | None], list[Reading]]
 
 
 class Recognizer:
@@ -33,20 +34,26 @@ class Recognizer:
         self.settings = settings
         self.sessions = sessions
         self.blobs = blobs
-        self.reader: Reader = reader or (lambda s, data, ext: read_score(s, data, ext))
+        self.reader: Reader = reader or (lambda s, data, ext, dpis=None: read_score(s, data, ext, dpis))
         self.pool = ThreadPoolExecutor(max_workers=max(1, settings.omr_workers), thread_name_prefix="omr")
         self.stopping = False
 
     def submit(self, piece_id: str) -> Future:
         return self.pool.submit(self._run, piece_id)
 
+    def submit_reread(self, piece_id: str) -> Future:
+        return self.pool.submit(self._reread, piece_id)
+
     def resume_unfinished(self) -> int:
-        """Pieces left "reading" when the server stopped are read again."""
+        """Pieces left "reading" (or being read again) when the server stopped are read again."""
         with self.sessions() as s:
             ids = list(s.scalars(select(Piece.id).where(Piece.status == "reading")))
+            again = list(s.scalars(select(Piece.id).where(Piece.rereading.is_(True))))
         for pid in ids:
             self.submit(pid)
-        return len(ids)
+        for pid in again:
+            self.submit_reread(pid)
+        return len(ids) + len(again)
 
     def shutdown(self) -> None:
         # a job still running is left "reading" in the database and starts again next time
@@ -62,7 +69,7 @@ class Recognizer:
             ext = PurePosixPath(piece.original_name).suffix.lower()
             folder = piece.original_key.rsplit("/", 1)[0]
             try:
-                readings = self.reader(self.settings, data, ext)
+                readings = self.reader(self.settings, data, ext, None)
                 if self.stopping:
                     return
                 main, others = readings[0], readings[1:]
@@ -84,4 +91,36 @@ class Recognizer:
                     return
                 log.exception("recognition of piece %s failed", piece_id)
                 piece.status, piece.error = "failed", "Something went wrong while reading this file."
+            s.commit()
+
+    def _reread(self, piece_id: str) -> None:
+        """Read a PDF again at the resolutions other than the first; keep them as extra readings.
+        The score already shown stays as it is, so the user's choices still fit it."""
+        with self.sessions() as s:
+            piece = s.get(Piece, piece_id)
+            if not piece or not piece.rereading:
+                return
+            data = self.blobs.get(piece.original_key)
+            folder = piece.original_key.rsplit("/", 1)[0]
+            try:
+                got = self.reader(self.settings, data, ".pdf", tuple(self.settings.omr_dpis[1:]))
+                if self.stopping:
+                    return
+                keys = []
+                for r in got:
+                    if r.movements != piece.movements:
+                        continue  # a reading that split the piece differently can't be combined bar by bar
+                    key = f"{folder}/reading-{r.dpi}.mxl"
+                    self.blobs.put(key, r.mxl, "application/vnd.recordare.musicxml")
+                    keys.append(key)
+                piece.reading_keys = keys
+                piece.error = None if keys else "Reading it again didn't give another usable version."
+            except RecognitionError as e:
+                piece.error = str(e)
+            except Exception:
+                if self.stopping:
+                    return
+                log.exception("reading piece %s again failed", piece_id)
+                piece.error = "Something went wrong while reading this file again."
+            piece.rereading = False
             s.commit()

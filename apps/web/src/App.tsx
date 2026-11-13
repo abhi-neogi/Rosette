@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from 'react-router';
 
+import Toaster from './components/Toaster';
 import HomePage from './pages/HomePage';
 import PiecePage from './pages/PiecePage';
 import './App.css';
@@ -28,6 +29,7 @@ export default function App() {
         <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Sheet music recognition by{' '}
         <a href="https://github.com/Audiveris/audiveris">Audiveris</a>.
       </footer>
+      <Toaster />
     </>
   );
 }

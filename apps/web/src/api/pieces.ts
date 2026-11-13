@@ -1,4 +1,4 @@
-import { api, apiBytes, ApiError } from './client';
+import { api, apiBytes, apiVoid, ApiError } from './client';
 
 export interface Piece {
   id: string;
@@ -12,6 +12,11 @@ export interface Piece {
   readings: number;
   createdAt: number;
   openedAt: number | null;
+  parts: number | null;
+  bars: number | null;
+  source: { book?: { name: string; pages?: string }; importedFrom?: string } | null;
+  rereading: boolean;
+  canReread: boolean;
   existing: boolean;
 }
 
@@ -25,7 +30,10 @@ export async function uploadPiece(file: File): Promise<Piece> {
 
 export const listPieces = () => api<Piece[]>('/api/pieces');
 export const getPiece = (id: string) => api<Piece>(`/api/pieces/${encodeURIComponent(id)}`);
-export const updatePiece = (id: string, body: { title?: string; composer?: string; opened?: boolean }) =>
+export const updatePiece = (
+  id: string,
+  body: { title?: string; composer?: string; opened?: boolean; parts?: number; bars?: number },
+) =>
   api<Piece>(`/api/pieces/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -58,3 +66,8 @@ export const saveEdits = (id: string, body: Partial<PieceEdits>, keepalive = fal
     body: JSON.stringify(body),
     keepalive,
   });
+
+const post = (path: string) => api<Piece>(path, { method: 'POST' });
+export const removePiece = (id: string) => apiVoid(`/api/pieces/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const restorePiece = (id: string) => post(`/api/pieces/${encodeURIComponent(id)}/restore`);
+export const rereadPiece = (id: string) => post(`/api/pieces/${encodeURIComponent(id)}/reread`);
