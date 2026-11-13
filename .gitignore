@@ -1,0 +1,38 @@
+# Private learning notes (kept on this machine only)
+/docs/
+
+# Local data: uploads, database, users' files
+/data/
+*.sqlite3
+*.db
+
+# Tools downloaded by scripts (Audiveris)
+/tools/
+
+# Local settings
+.env
+.env.*
+!.env.example
+
+# Node / TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.vite/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

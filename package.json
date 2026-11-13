@@ -1,0 +1,29 @@
+{
+  "name": "rosette",
+  "private": true,
+  "description": "Rosette: a classical guitar practice app (web, and later iOS/Android via Capacitor)",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"pnpm dev:server\" \"pnpm dev:web\"",
+    "dev:web": "pnpm --filter @rosette/web dev",
+    "dev:server": "cd server && uv run uvicorn --app-dir src rosette.main:create_app --factory --reload --port 8787",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test && pnpm test:server",
+    "test:server": "cd server && uv run pytest -q",
+    "lint": "pnpm -r lint && cd server && uv run ruff check . && uv run ruff format --check .",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write . && cd server && uv run ruff format ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

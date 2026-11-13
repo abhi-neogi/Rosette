@@ -1,0 +1,74 @@
+# Rosette
+
+A practice app for classical guitarists. Rosette reads sheet music (PDF, image or MusicXML), works out a
+playable fingering and shows it as tab, and plays it back with a real guitar sound.
+
+It runs in the browser on a computer or phone. iOS and Android apps will be built from the same code with
+[Capacitor](https://capacitorjs.com/).
+
+## What's in the repository
+
+```
+apps/web/        The app's interface: React + TypeScript, built with Vite
+packages/core/   The music logic, no UI: reading MusicXML, repairing recognition errors, the fingering engine
+server/          The API: Python 3.12 + FastAPI. Sheet music recognition, storage, the app's data
+scripts/         Setup helpers (Audiveris)
+```
+
+How the parts fit:
+
+- The **browser** does the musical work: parsing scores, choosing fingerings, drawing tab and playing sound.
+  That keeps the app fast, works offline once a piece is loaded, and is the same code the phone apps will use.
+- The **server** does what a browser can't: reading PDFs with [Audiveris](https://github.com/Audiveris/audiveris)
+  (optical music recognition, a Java program run as a separate process) and storing users' pieces.
+- **Storage** keeps records and files apart. Records (pieces, later users and practice logs) go in a database:
+  SQLite on a laptop, Postgres when hosted. Files (uploads, recognised scores) go in a blob store: a local folder
+  today, S3-compatible object storage when hosted. Switching is a setting.
+
+## Getting started
+
+You need [Node.js](https://nodejs.org/) 22+, [pnpm](https://pnpm.io/) 10 and [uv](https://docs.astral.sh/uv/)
+(which installs Python 3.12 for the server by itself).
+
+```sh
+pnpm install                          # web app and core packages
+(cd server && uv sync)                # server and its Python
+scripts/setup-audiveris.sh            # Audiveris into tools/ (needed to read PDFs and images; MusicXML works without it)
+pnpm dev                              # API on :8787, app on http://localhost:5173
+```
+
+Open http://localhost:5173. To try it on a phone on the same Wi-Fi, open `http://<your computer's IP>:5173`.
+
+### Audiveris without the script
+
+Audiveris is free software under the GNU AGPL-3.0. Install it any way you like and tell Rosette where it is:
+
+- **macOS**: the `.dmg` from the [releases page](https://github.com/Audiveris/audiveris/releases) (the app
+  includes its own Java). Rosette finds `/Applications/Audiveris.app` by itself.
+- **Windows**: the `.msi` from the releases page. Rosette looks in `C:\Program Files\Audiveris`.
+- **Linux**: the Ubuntu `.deb` from the releases page (`sudo apt install ./Audiveris-*.deb`), found in `/opt/audiveris`.
+
+Anywhere else: copy `.env.example` to `.env` and set `ROSETTE_AUDIVERIS_PATH`. Check with
+`curl localhost:8787/api/health` (`"audiveris": true`).
+
+### With Docker
+
+Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `.env` settings carry over unchanged.
+
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Run the API and the app with live reload |
+| `pnpm test` | All tests (core, web, server) |
+| `pnpm lint` / `pnpm typecheck` | Linters (ESLint, Ruff) and TypeScript checks |
+| `pnpm build` | Production build of the web app (the server serves it from `apps/web/dist`) |
+
+Settings are environment variables starting with `ROSETTE_` (or a `.env` file); see `.env.example`.
+
+## Credits
+
+- Guitar sound: "Acoustic Guitar (nylon)" from the FluidR3_GM sound font by Frank Wen, via
+  [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts), licensed
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- Sheet music recognition: [Audiveris](https://github.com/Audiveris/audiveris) (AGPL-3.0), run as a separate program.
