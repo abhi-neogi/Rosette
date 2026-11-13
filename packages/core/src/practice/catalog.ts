@@ -18,9 +18,21 @@ export interface Exercise {
   /** right-hand patterns to choose from */
   rh: string[] | null;
   tip?: string;
+  /** the exercise is made by the generator (scales, modes, intervals, chords) */
+  gen?: boolean;
 }
 
 export const FREE_EXERCISES: Exercise[] = [
+  {
+    id: 'free-gen',
+    book: 'free',
+    group: 'Free practice',
+    title: 'Scales, modes, intervals & chords',
+    kind: 'scale',
+    keys: null,
+    rh: RH_ALL,
+    gen: true,
+  },
   {
     id: 'free-scale',
     book: 'free',

@@ -17,3 +17,8 @@ export * from './editing/barEditor';
 export * from './practice/metronome';
 export * from './practice/log';
 export * from './practice/catalog';
+export * from './generator/theory';
+export * from './generator/patterns';
+export * from './generator/fingering';
+export * from './generator/scaleInfo';
+export * from './generator/staff';

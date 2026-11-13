@@ -71,3 +71,5 @@
 .today ul { list-style: none; margin: 0; padding: 0; }
 .today li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .today li span:last-child { font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
+.gen-card { margin-top: 16px; }
+.gen-card .generator { margin-top: 0; padding-top: 0; border-top: 0; }

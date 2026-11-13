@@ -25,6 +25,11 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   woodblock or beep, count-in, speed trainer), what you're practising (any scale, a passage, a piece from your
   library), and a session timer that logs your practice with notes and today's total against a daily goal.
   Practice saved while the server can't be reached waits in the browser and is sent later.
+- **Exercise generator** (practice room): scales (major, three minors, pentatonics, blues, whole tone, chromatic),
+  the seven modes, intervals, triads and 7th chords in any key and 1–3 octaves, spelled correctly for the key and
+  drawn as notation and tab in the metronome's rhythm. Fingered with Segovia's 2-3-4-3-3 shape, three notes per
+  string, your own notes-per-string, one hand position, or the solver. ▶ Hear it, notes light up in time with the
+  metronome, and "About this scale" explains the theory (degrees, steps, key signature, related keys, chords).
 - **Practice mode on a piece** (● Practice or P): play along in strict time with a click; the time is logged.
 - Works on a phone: the tab wraps to the screen and the player sits within thumb reach.
 
@@ -99,6 +104,8 @@ pnpm import-legacy ~/Documents/Projects/SheetMusicHelper --apply    # import
 Settings are environment variables starting with `ROSETTE_` (or a `.env` file); see `.env.example`.
 
 ## Credits
+
+- Fonts: IBM Plex Sans and Mono, Bodoni Moda, Noto Music (SIL Open Font License), bundled with the app.
 
 - Guitar sound: "Acoustic Guitar (nylon)" from the FluidR3_GM sound font by Frank Wen, via
   [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts), licensed

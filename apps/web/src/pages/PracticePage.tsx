@@ -19,6 +19,7 @@ import {
   tempoName,
   today,
   type BeatState,
+  type GenExercise,
   type PracticeSession,
   type RhythmName,
   type Trainer,
@@ -30,6 +31,7 @@ import { Link } from 'react-router';
 import { listPieces } from '../api/pieces';
 import { getPracticeSettings, loadSessions, putPracticeSettings } from '../api/practice';
 import { Metronome, type ClickSound, type Tick } from '../audio/metronome';
+import Generator from '../components/Generator';
 import { toast } from '../components/Toaster';
 import { usePracticeTimer } from '../hooks/usePracticeTimer';
 import { usePref } from '../hooks/usePref';
@@ -101,6 +103,7 @@ export default function PracticePage() {
   const [ex, setEx] = usePref<ExerciseChoice>('rosette:practice-exercise', { id: 'free-scale', key: 'C', quality: 'major', rh: 'i m', pieceId: '' });
   const exercise = FREE_EXERCISES.find((e) => e.id === ex.id);
   const piece = ex.id === 'piece' ? pieces.data?.find((p) => p.id === ex.pieceId) : undefined;
+  const [genEx, setGenEx] = useState<GenExercise | null>(null);
 
   // ---------- log ----------
   const [log, setLog] = useState<PracticeSession[]>([]);
@@ -125,9 +128,15 @@ export default function PracticePage() {
         : null;
     }
     const e = exercise ?? FREE_EXERCISES[0];
+    if (e.gen) {
+      // the generator's exercise: its label and what makes it the same exercise (type, option, key, octaves...)
+      return genEx
+        ? { itemId: e.id, book: e.book, kind: genEx.kind, title: genEx.label, exKey: e.id + '|' + genEx.key, key: genEx.settings.root, rh: ex.rh }
+        : null;
+    }
     const o = { key: e.keys ? ex.key : null, quality: e.quality ? ex.quality : null };
     return { itemId: e.id, book: e.book, kind: e.kind, title: exerciseLabel(e, o), exKey: exerciseKey(e.id, o), key: o.key, quality: o.quality, rh: e.rh ? ex.rh : null };
-  }, [ex, exercise, piece]);
+  }, [ex, exercise, piece, genEx]);
   const { setExercise } = timer;
   useEffect(() => {
     if (sessionInfo) setExercise(sessionInfo);
@@ -576,6 +585,13 @@ export default function PracticePage() {
           </section>
         </div>
       </div>
+
+      {exercise?.gen && (
+        <section className="card gen-card" aria-labelledby="genH">
+          <h2 id="genH">Scales, modes, intervals & chords</h2>
+          <Generator M={M} metro={{ beats: prefs.beats, unit: prefs.unit, rhythm: M.rhythm }} onExercise={setGenEx} />
+        </section>
+      )}
     </div>
   );
 }

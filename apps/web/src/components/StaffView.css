@@ -1,0 +1,20 @@
+.staffview { display: flex; flex-direction: column; gap: 4px; background: var(--paper); color: var(--paper-ink); border-radius: 8px; padding: 6px 2px; }
+.staffview svg { display: block; max-width: 100%; height: auto; }
+.staff-note { font: italic 13px var(--font-display); color: #1d1a16; padding: 2px 8px; margin: 0; }
+.staffview .st-line { stroke: #1d1a16; stroke-width: 0.8; opacity: 0.75; }
+.staffview .st-bar, .staffview .st-stem { stroke: #1d1a16; stroke-width: 1.1; }
+.staffview .st-thick, .staffview .st-beam, .staffview .hd { fill: #1d1a16; }
+.staffview .hd.open { fill: #fffcf6; stroke: #1d1a16; stroke-width: 1.4; }
+.staffview .st-flag { fill: none; stroke: #1d1a16; stroke-width: 1.4; }
+.staffview .st-clef, .staffview .st-acc, .staffview .st-rest { fill: #1d1a16; }
+.staffview .st-small { font: 600 9px var(--font-body); fill: #1d1a16; }
+.staffview .st-time { font: 700 17px var(--font-display); fill: #1d1a16; }
+.staffview .st-tablbl { font: 600 10px var(--font-body); fill: #6d6458; }
+.staffview .st-barnum { font: 10px var(--font-mono); fill: #6d6458; }
+.staffview .st-tup { font: italic 600 10px var(--font-display); fill: #1d1a16; }
+.staffview .tbg { fill: #fffcf6; }
+.staffview .tf { font: 600 11.5px var(--font-mono); fill: #1d1a16; }
+.staffview .tfg { font: 8px var(--font-mono); fill: #b4532a; }
+.staffview .on.hd, .staffview .on.st-stem, .staffview text.on.tf { fill: #b4532a; stroke: #b4532a; }
+.staffview .on.hd.open { fill: #f6e3d6; }
+.staffview rect.on.tbg { fill: #f6e3d6; }

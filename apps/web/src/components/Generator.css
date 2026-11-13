@@ -1,0 +1,9 @@
+.generator { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 12px; margin-top: 12px; }
+.gen-grid label:not(.check) { display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.gen-grid label select, .gen-grid label input { text-transform: none; letter-spacing: 0; font-family: var(--font-body); width: 100%; }
+.gen-grid .wide { grid-column: span 2; }
+.gen-grid .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.gen-sheet { margin-top: 14px; }
+.gen-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+@media (max-width: 480px) { .gen-grid .wide { grid-column: 1 / -1; } }

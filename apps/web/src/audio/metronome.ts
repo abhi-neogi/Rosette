@@ -143,6 +143,12 @@ export class Metronome {
     }
   }
 
+  /** One click at an audio time (the generator's count-in before playing an exercise). */
+  async ping(t: number, kind: 'accent' | 'beat' = 'beat') {
+    await this.ensureContext();
+    this.click(t, kind);
+  }
+
   private click(t: number, kind: 'accent' | 'beat' | 'sub') {
     const ctx = this.ctx!;
     const g = ctx.createGain();
