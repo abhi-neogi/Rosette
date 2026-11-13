@@ -1,5 +1,6 @@
 .workspace { padding-bottom: 84px; } /* room for the player bar */
-.piece-head h1 { margin: 2px 0 4px; font-size: 26px; }
+.piece-head { padding-top: 14px; }
+.piece-head h1 { margin: 6px 0 4px; font-size: 26px; }
 .piece-head p { margin: 0 0 12px; }
 .eyebrow { font: 500 12px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
 
@@ -89,4 +90,4 @@
 }
 .libb:hover { filter: brightness(1.06); }
 .libb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.libb + h1 { margin-left: 4px; }
+.title-row .libb { margin-left: auto; }

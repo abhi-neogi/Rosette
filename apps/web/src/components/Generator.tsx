@@ -182,7 +182,6 @@ export default function Generator({ M, metro, onExercise, sheetHost }: Props) {
         {width > 0 && <StaffView layout={layout} cursor={cursor} />}
         <p className="muted small">Written in the metronome's time signature and rhythm. While the metronome runs, the note to play lights up.</p>
       </div>
-      {info && <ScaleInfoPanel info={info} />}
     </>
   );
   const opts = TYPES[st.type].options;
@@ -283,6 +282,7 @@ export default function Generator({ M, metro, onExercise, sheetHost }: Props) {
           {fing.placed ? `Root on string ${fing.placed.string}, fret ${fing.placed.fret}.` : 'This shape doesn’t fit from that string. Try another string or other counts.'}
         </p>
       )}
+      {info && <ScaleInfoPanel info={info} />}
       {sheetHost === undefined ? sheet : sheetHost ? createPortal(sheet, sheetHost) : null}
     </div>
   );

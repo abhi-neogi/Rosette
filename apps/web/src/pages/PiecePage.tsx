@@ -408,12 +408,12 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           </form>
         ) : (
           <div className="title-row">
-            <button className="libb" onClick={() => setLibrary(true)} aria-haspopup="dialog" title="Open another of your pieces (O)">
-              <span aria-hidden="true">☰</span> Your pieces
-            </button>
             <h1>{title}</h1>
             <button className="btn sm" onClick={() => setRenaming(true)} aria-label="Rename this piece" title="Rename: title and composer">
               ✎
+            </button>
+            <button className="libb" onClick={() => setLibrary(true)} aria-haspopup="dialog" title="Open another of your pieces (O)">
+              <span aria-hidden="true">☰</span> Your pieces
             </button>
 
           </div>
