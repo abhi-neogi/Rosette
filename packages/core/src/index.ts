@@ -29,3 +29,5 @@ export * from './listen/latency';
 export * from './listen/wav';
 export * from './listen/rate';
 export * from './practice/progress';
+export * from './library/videoSync';
+export * from './library/bookSplit';

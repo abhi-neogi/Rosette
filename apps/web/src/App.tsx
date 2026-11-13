@@ -7,6 +7,7 @@ import { authEvents } from './api/client';
 import { setPracticeOwner } from './api/practice';
 import Toaster, { toast } from './components/Toaster';
 import AdminPage from './pages/AdminPage';
+import FindPage from './pages/FindPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import PiecePage from './pages/PiecePage';
@@ -14,6 +15,7 @@ import PracticePage from './pages/PracticePage';
 import ProfilePage from './pages/ProfilePage';
 import ProgressPage from './pages/ProgressPage';
 import RecordingsPage from './pages/RecordingsPage';
+import SplitBookPage from './pages/SplitBookPage';
 import './App.css';
 
 export default function App() {
@@ -43,6 +45,10 @@ export default function App() {
               <NavLink to="/" end>
                 Pieces
               </NavLink>
+              <NavLink to="/find">
+                <span className="wide-only">Find music</span>
+                <span className="narrow-only">Find</span>
+              </NavLink>
               <NavLink to="/practice">Practice</NavLink>
               <NavLink to="/progress">Progress</NavLink>
               {user.features.includes('rate_pieces') && (
@@ -71,6 +77,8 @@ export default function App() {
             <Route path="/pieces/:id" element={<PiecePage />} />
             <Route path="/practice" element={<PracticePage />} />
             <Route path="/progress" element={<ProgressPage />} />
+            <Route path="/find" element={<FindPage />} />
+            {user.features.includes('split_book') && <Route path="/split" element={<SplitBookPage />} />}
             <Route path="/recordings" element={<RecordingsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             {user.role === 'admin' && <Route path="/admin" element={<AdminPage />} />}

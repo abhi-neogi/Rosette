@@ -151,6 +151,8 @@ class UserRow(Base):
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     grants: Mapped[list] = mapped_column(JSON, default=list)
+    # terms the person accepted in the app, and when (ms): {"imslp": 1794...}
+    terms: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # billing later: a plan name and when it ends (ms); features list which plans include them
     plan: Mapped[str | None] = mapped_column(String(32), nullable=True)
     plan_ends: Mapped[int | None] = mapped_column(Integer, nullable=True)

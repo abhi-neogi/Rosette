@@ -14,10 +14,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, accounts
-from .api import admin, books, health, me, pieces, practice, recordings
+from .api import admin, books, find, health, me, pieces, practice, recordings
 from .config import Settings, get_settings
 from .db import Database, migrate
+from .services.imslp import open_sources
 from .services.recognition import Recognizer
+from .services.youtube import YouTube
 from .storage import open_blob_store
 
 
@@ -42,6 +44,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.blobs = open_blob_store(settings)
     app.state.recognizer = Recognizer(settings, app.state.db.sessions, app.state.blobs)
     app.state.throttle = accounts.Throttle()
+    app.state.sources = open_sources(settings.data_dir, settings.imslp_people_index)
+    app.state.youtube = YouTube(settings.data_dir, settings.youtube_api_key)
     app.state.google_pending = accounts.PendingSignIns()
 
     @app.middleware("http")
@@ -68,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(books.router)
     app.include_router(books.shared_router)
     app.include_router(admin.router)
+    app.include_router(find.router)
     app.include_router(recordings.router)
     app.include_router(me.router)
 

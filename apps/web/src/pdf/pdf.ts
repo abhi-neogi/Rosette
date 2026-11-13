@@ -62,3 +62,9 @@ export async function readPdfFile(file: File): Promise<{ pages: number; bookmark
   void doc.destroy();
   return { pages, bookmarks: out };
 }
+
+/** Open a PDF from bytes (a book chosen on this device). */
+export async function openPdfData(data: Uint8Array): Promise<PDFDocumentProxy> {
+  const m = await pdfjs();
+  return m.getDocument({ data }).promise;
+}

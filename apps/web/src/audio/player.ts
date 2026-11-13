@@ -259,6 +259,11 @@ export class Player {
     this.sources.push(o);
   }
 
+  /** Move the cursor from elsewhere (a video following the score); null hides it. Ignored while playing. */
+  showPosition(q: number | null) {
+    if (!this.playing) this.posListeners.forEach((f) => f(q));
+  }
+
   /** The audio clock (for recording against it). */
   get context(): AudioContext {
     this.actx ??= new AudioContext({ latencyHint: 'interactive' });

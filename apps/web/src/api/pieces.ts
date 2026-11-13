@@ -1,3 +1,5 @@
+import type { YouTubeVideo } from '@rosette/core';
+
 import { api, apiBytes, apiVoid, ApiError } from './client';
 
 export interface Piece {
@@ -14,7 +16,10 @@ export interface Piece {
   openedAt: number | null;
   parts: number | null;
   bars: number | null;
-  source: { book?: { name: string; pages?: string }; importedFrom?: string } | null;
+  /** where it came from: a book's pages, IMSLP, the original app */
+  source: { book?: { name: string; pages?: string }; importedFrom?: string; id?: string; work?: string; page?: string; license?: string } | null;
+  /** YouTube performances, with their sync taps */
+  videos: YouTubeVideo[];
   rereading: boolean;
   canReread: boolean;
   existing: boolean;
@@ -71,3 +76,14 @@ const post = (path: string) => api<Piece>(path, { method: 'POST' });
 export const removePiece = (id: string) => apiVoid(`/api/pieces/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const restorePiece = (id: string) => post(`/api/pieces/${encodeURIComponent(id)}/restore`);
 export const rereadPiece = (id: string) => post(`/api/pieces/${encodeURIComponent(id)}/reread`);
+
+export const putVideos = (id: string, videos: YouTubeVideo[]) =>
+  api<Piece>(`/api/pieces/${encodeURIComponent(id)}/videos`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(videos) });
+
+/** One piece cut out of a book (Split a book): read in the background like any PDF. */
+export function uploadFromBook(pdf: Blob, fileName: string, meta: { title: string; composer: string; book: string; pages: string }) {
+  const body = new FormData();
+  body.append('file', pdf, fileName);
+  for (const [k, v] of Object.entries(meta)) body.append(k, v);
+  return api<Piece>('/api/pieces/from-book', { method: 'POST', body });
+}

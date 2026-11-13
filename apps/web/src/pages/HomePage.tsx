@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
+import { useMe } from '../api/account';
 import { getHealth } from '../api/client';
 import { ACCEPT, listPieces, uploadPiece } from '../api/pieces';
 import PieceList from '../components/PieceList';
 import './HomePage.css';
 
 export default function HomePage() {
+  const me = useMe().data;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -52,6 +54,15 @@ export default function HomePage() {
           {upload.isPending ? 'Uploading…' : 'Choose a file'}
         </button>
         <span className="muted small hide-touch"> or drop it here</span>
+        <p className="small home-more">
+          No score yet? <Link to="/find">Find public-domain music on IMSLP →</Link>
+          {me?.features.includes('split_book') && (
+            <>
+              {' '}
+              · <Link to="/split">★ Split a book of pieces →</Link>
+            </>
+          )}
+        </p>
         {upload.isError && <p className="error small">{upload.error.message}</p>}
         {health.data && !health.data.audiveris && (
           <p className="muted small">

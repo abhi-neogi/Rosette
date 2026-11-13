@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     # data_dir/google-oauth.json. Its redirect address must be <public url>/api/auth/google/callback.
     google_client_id: str = ""
     google_client_secret: str = ""
+
+    # ---- finding music ----
+    # IMSLP's full list of composers for spelling-tolerant composer search. Downloading it accepts IMSLP's
+    # disclaimer as the site's operator, so it's off unless you turn it on. Off: IMSLP's own search is used.
+    imslp_people_index: bool = False
+    # YouTube Data API v3 key for searching videos inside the app (or put it in data_dir/youtube-key.txt).
+    # Without one, people paste links.
+    youtube_api_key: str = ""
     # Built web app to serve (apps/web/dist). The dev setup uses Vite's own server instead.
     web_dist: Path = REPO_ROOT / "apps" / "web" / "dist"
 

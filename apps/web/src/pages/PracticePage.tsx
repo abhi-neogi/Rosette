@@ -265,7 +265,7 @@ export default function PracticePage() {
   };
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    const t = e.target as HTMLElement;
+    const t = (e.target instanceof HTMLElement ? e.target : document.body) as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
     if (e.code === 'Space') {
       if (t.tagName === 'BUTTON') return;

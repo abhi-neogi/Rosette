@@ -130,7 +130,7 @@ export default function BookViewer({ url, title, start, rememberKey, onPages, on
   // ← → (or Page Up / Down) turn pages, F for full screen (not while typing)
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    const t = e.target as HTMLElement;
+    const t = (e.target instanceof HTMLElement ? e.target : document.body) as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || document.querySelector('dialog[open]')) return;
     const delta = e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
     if (delta) {

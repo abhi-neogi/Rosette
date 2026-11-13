@@ -33,6 +33,15 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   click, or evenness without it), notes (in the key, skips and repeats) and tone, with what to work on and every note
   on a timeline; a one-time calibration measures the speaker-to-microphone delay. Takes count as practice. All the
   listening happens in the browser.
+- **Find music**: search IMSLP (public-domain scores) by piece, composer or both, accent- and typo-tolerant for the
+  guitar's composers; see a piece's editions (MusicXML and typeset first) and add one to your library after
+  accepting IMSLP's disclaimer once. It's read in the background like an upload.
+- **Performances**: YouTube videos on a piece's page, in YouTube's own player. Sync a video once by tapping bar lines
+  as it plays (B); the tab then follows it, and a bar number jumps the video there. Search inside the app with a
+  YouTube API key, or paste links.
+- **Split a book** (special feature, admins for now): open a PDF of many pieces; titles and composers are found from
+  the pages (or a contents page, or the bookmarks); fix the starts, and each piece is cut out in the browser and
+  added on its own.
 - **Progress**: today against your daily goal, your streak, the last 7 days, all-time practice and the average take
   score; minutes per day for 30 days with the goal line; a 26-week practice calendar; every exercise and piece with
   its tempo and score over time (and the book's marked speed); time per book; the grade book's speed targets; and

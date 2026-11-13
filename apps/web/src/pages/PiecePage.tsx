@@ -26,6 +26,7 @@ import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
 import LibraryDrawer from '../components/LibraryDrawer';
 import NotePopover from '../components/NotePopover';
+import Performances, { type PerformancesHandle } from '../components/Performances';
 import TabView, { type BarAction } from '../components/TabView';
 import { toast } from '../components/Toaster';
 import { usePracticeTimer } from '../hooks/usePracticeTimer';
@@ -150,6 +151,8 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const [library, setLibrary] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
+  const [perfOpen, setPerfOpen] = useState(false);
+  const perf = useRef<PerformancesHandle | null>(null);
   const [rating, setRating] = useState<Map<number, 'good' | 'fair' | 'poor'> | null>(null);
   const canRate = !!useMe().data?.features.includes('rate_pieces');
   const qc = useQueryClient();
@@ -279,7 +282,10 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
 
   const onBar = (action: BarAction, bar: number) => {
     setSelected(null);
-    if (action === 'play') playFrom(bar);
+    if (action === 'play') {
+      if (perfOpen && perf.current?.seekBar(bar)) return; // a synced video jumps there instead
+      playFrom(bar);
+    }
     else if (action === 'loopTo') setLoopEnd(bar);
     else if (action === 'variant') say(edit((s) => s.nextBarVariant(bar)));
     else if (action === 'reset') edit((s) => s.resetBar(bar));
@@ -293,7 +299,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || editing != null || selected || library) return;
-    const t = e.target as HTMLElement;
+    const t = (e.target instanceof HTMLElement ? e.target : document.body) as HTMLElement;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable) return;
     const onButton = t.tagName === 'BUTTON' || t.getAttribute('role') === 'button';
     if (e.code === 'Space') {
@@ -399,6 +405,9 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             <button className="btn sm" onClick={() => setLibrary(true)} title="Your pieces (O)">
               ☰ Library
             </button>
+            <button className={'btn sm' + (perfOpen ? ' on' : '')} aria-expanded={perfOpen} onClick={() => setPerfOpen(!perfOpen)} title="YouTube performances, with the tab following along">
+              ▶ Performances{piece.videos?.length ? ` (${piece.videos.length})` : ''}
+            </button>
             {canRate && (
               <button className={'btn sm' + (rateOpen ? ' on' : '')} aria-expanded={rateOpen} onClick={() => setRateOpen(!rateOpen)} title="Record yourself playing and get rated against the score">
                 ★ Record & rate
@@ -411,6 +420,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             piece.composer || score.composer,
             piece.source?.book &&
               `from ${piece.source.book.name.replace(/[-_]+/g, ' ')}${piece.source.book.pages ? ' p. ' + piece.source.book.pages : ''}`,
+            piece.source?.id === 'imslp' && `from IMSLP${piece.source.license ? ' (' + piece.source.license + ')' : ''}`,
             piece.fromOmr && `read from ${piece.originalName}: check a few bars against the original`,
           ]
             .filter(Boolean)
@@ -619,6 +629,10 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           </span>
         </div>
       </section>
+
+      {perfOpen && (
+        <Performances piece={piece} title={title} measures={ms} fromBar={fromBar} player={player} handle={perf} onClose={() => setPerfOpen(false)} />
+      )}
 
       {canRate && rateOpen && (
         <Suspense fallback={<p className="muted">Loading Record & rate…</p>}>

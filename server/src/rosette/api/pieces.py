@@ -12,16 +12,17 @@ GET   /api/pieces/{id}/score       the MusicXML to show
 GET   /api/pieces/{id}/readings/{n}  another reading of a PDF (the app keeps the best version of each bar)
 """
 
+import re
 from pathlib import PurePosixPath
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import User, current_user
+from ..auth import User, current_user, require
 from ..config import Settings
 from ..models import Piece, new_id, now_ms
 from ..services.audiveris import IMAGE_EXTS
@@ -57,6 +58,7 @@ class PieceOut(CamelModel):
     source: dict[str, Any] | None
     rereading: bool
     can_reread: bool = Field(description="A PDF with a single reading: reading it again may improve some bars")
+    videos: list[dict[str, Any]] = Field(default_factory=list, description="YouTube performances, with sync taps")
     existing: bool = Field(False, description="The same file was uploaded before; this is that piece")
 
     @classmethod
@@ -78,6 +80,7 @@ class PieceOut(CamelModel):
             source=p.source,
             rereading=bool(p.rereading),
             can_reread=_can_reread(p),
+            videos=(p.extra or {}).get("videos") or [],
             existing=existing,
         )
 
@@ -141,6 +144,52 @@ async def _read_upload(file: UploadFile, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+def create_piece(
+    request: Request, db: Session, blobs: BlobStore, me: User, name: str, data: bytes, content_type: str | None,
+    *, title: str | None = None, composer: str = "", source: dict[str, Any] | None = None,
+) -> tuple[Piece, bool]:  # fmt: skip
+    """Add a file to the user's library -> (piece, already there). A PDF or image is read in the background.
+    The same file again (same name and size) gives the piece already made from it (unless reading it failed)."""
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file is empty.")
+    ext = PurePosixPath(name).suffix.lower()
+    same = db.scalars(
+        select(Piece).where(
+            Piece.user_id == me.id,
+            Piece.original_name == name,
+            Piece.original_size == len(data),
+            Piece.status != "failed",
+            Piece.deleted_at.is_(None),
+        )
+    ).first()
+    if same:
+        return same, True
+    pid = new_id()
+    folder = f"users/{me.id}/pieces/{pid}"
+    original_key = f"{folder}/original{ext}"
+    blobs.put(original_key, data, content_type or "application/octet-stream")
+    from_omr = ext in IMAGE_EXTS
+    piece = Piece(
+        id=pid,
+        user_id=me.id,
+        title=(title or PurePosixPath(name).stem)[:200],
+        composer=(composer or "")[:200],
+        original_name=name,
+        original_size=len(data),
+        original_key=original_key,
+        score_key=None if from_omr else original_key,
+        reading_keys=[],
+        from_omr=from_omr,
+        status="reading" if from_omr else "ready",
+        source=source,
+    )
+    db.add(piece)
+    db.commit()
+    if from_omr:
+        request.app.state.recognizer.submit(pid)
+    return piece, False
+
+
 @router.post("", response_model=PieceOut, status_code=status.HTTP_201_CREATED)
 async def upload(
     request: Request,
@@ -158,45 +207,10 @@ async def upload(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Please choose a PDF, an image (PNG, JPG, TIFF) or a MusicXML file."
         )
     data = await _read_upload(file, settings.max_upload_mb << 20)
-    if not data:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file is empty.")
-
-    # the same file again: open the piece already made from it (unless reading it failed)
-    same = db.scalars(
-        select(Piece).where(
-            Piece.user_id == me.id,
-            Piece.original_name == name,
-            Piece.original_size == len(data),
-            Piece.status != "failed",
-            Piece.deleted_at.is_(None),
-        )
-    ).first()
-    if same:
+    piece, existing = create_piece(request, db, blobs, me, name, data, file.content_type)
+    if existing:
         response.status_code = status.HTTP_200_OK
-        return PieceOut.of(same, existing=True)
-
-    pid = new_id()
-    folder = f"users/{me.id}/pieces/{pid}"
-    original_key = f"{folder}/original{ext}"
-    blobs.put(original_key, data, file.content_type or "application/octet-stream")
-    from_omr = ext in IMAGE_EXTS
-    piece = Piece(
-        id=pid,
-        user_id=me.id,
-        title=PurePosixPath(name).stem[:200],
-        original_name=name,
-        original_size=len(data),
-        original_key=original_key,
-        score_key=None if from_omr else original_key,
-        reading_keys=[],
-        from_omr=from_omr,
-        status="reading" if from_omr else "ready",
-    )
-    db.add(piece)
-    db.commit()
-    if from_omr:
-        request.app.state.recognizer.submit(pid)
-    return PieceOut.of(piece)
+    return PieceOut.of(piece, existing=existing)
 
 
 @router.get("", response_model=list[PieceOut])
@@ -298,3 +312,66 @@ def save_edits(piece_id: str, body: PieceEdits, db: Db, me: Me) -> PieceEdits:
             p.choices_at = body.choices_at or now_ms()
     db.commit()
     return PieceEdits(choices=p.choices, choices_at=p.choices_at, settings=p.settings)
+
+
+# ---------- performances ----------
+YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+class VideoIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(pattern=YT_ID.pattern)
+    title: str = Field("", max_length=200)
+    channel: str = Field("", max_length=120)
+    taps: list[tuple[float, float]] = Field(default_factory=list, max_length=2000)
+
+
+@router.put("/{piece_id}/videos", response_model=PieceOut)
+def put_videos(piece_id: str, body: list[VideoIn], db: Db, me: Me) -> PieceOut:
+    """The piece's YouTube videos, each with its sync taps [score position, video seconds]."""
+    if len(body) > 20:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Up to 20 videos per piece.")
+    p = _get(db, me, piece_id)
+    videos, seen = [], set()
+    for v in body:
+        if v.id in seen:
+            continue
+        seen.add(v.id)
+        taps = sorted(
+            [[round(q, 4), round(t, 3)] for q, t in v.taps if 0 <= q < 1e6 and 0 <= t < 86400], key=lambda x: x[1]
+        )
+        videos.append({"id": v.id, "title": v.title, "channel": v.channel,
+                       "thumb": f"https://i.ytimg.com/vi/{v.id}/mqdefault.jpg", "taps": taps})  # fmt: skip
+    p.extra = {**(p.extra or {}), "videos": videos}
+    db.commit()
+    return PieceOut.of(p)
+
+
+# ---------- a piece cut out of a book (Split a book) ----------
+@router.post("/from-book", response_model=PieceOut, status_code=status.HTTP_201_CREATED)
+async def add_from_book(
+    request: Request,
+    file: UploadFile,
+    response: Response,
+    db: Db,
+    blobs: Blobs,
+    me: Annotated[User, Depends(require("split_book"))],
+    settings: Annotated[Settings, Depends(deps.settings)],
+    title: Annotated[str, Form(max_length=200)] = "",
+    composer: Annotated[str, Form(max_length=200)] = "",
+    book: Annotated[str, Form(max_length=200)] = "",
+    pages: Annotated[str, Form(max_length=20, pattern=r"^(\d{1,4}(-\d{1,4})?)?$")] = "",
+) -> PieceOut:
+    """One piece's pages, cut from a book in the browser; read in the background like any PDF."""
+    data = await _read_upload(file, settings.max_upload_mb << 20)
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Expected a PDF.")
+    name = PurePosixPath((file.filename or "piece.pdf").replace("\\", "/")).name[:200] or "piece.pdf"
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    source = {"book": {"name": book.strip(), "pages": pages}} if book.strip() else None
+    piece, existing = create_piece(request, db, blobs, me, name, data, "application/pdf",
+                                   title=title.strip() or None, composer=composer.strip(), source=source)  # fmt: skip
+    if existing:
+        response.status_code = status.HTTP_200_OK
+    return PieceOut.of(piece, existing=existing)

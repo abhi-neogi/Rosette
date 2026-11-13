@@ -22,6 +22,12 @@ from .models import UserRow
 SESSION_COOKIE = "rosette_session"
 
 FEATURES: dict[str, dict] = {
+    "split_book": {
+        "name": "Split a book",
+        "about": "Upload a book of pieces and add each piece to the library separately.",
+        "roles": {"admin"},
+        "plans": set(),
+    },
     "rate_pieces": {
         "name": "Rate pieces",
         "about": "Record a whole piece and have it rated against the score, bar by bar; save recordings.",
