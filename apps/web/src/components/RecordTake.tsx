@@ -408,8 +408,8 @@ function TakeResult({ r }: { r: Result }) {
       <Timeline res={res} opts={r.opts} />
       <div className="row">
         <audio controls src={r.url} aria-label="This take" />
-        <a className="btn sm" href={r.url} download={r.file}>
-          Download take
+        <a className="btn sm" href={r.url} download={r.file} title="The take exactly as recorded (uncompressed)">
+          Download WAV (original quality)
         </a>
       </div>
     </div>

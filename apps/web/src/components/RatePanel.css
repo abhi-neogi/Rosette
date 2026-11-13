@@ -28,3 +28,4 @@
   .rp-rec audio { grid-column: auto; }
 }
 .rp-saved summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
+.rp-format { flex-basis: 100%; }

@@ -10,6 +10,8 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.14",
     "python-multipart>=0.0.20",
+    "av>=19.0.2",
+    "numpy>=2.5.4",
 ]
 
 [dependency-groups]

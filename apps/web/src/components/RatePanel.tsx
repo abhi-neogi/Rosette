@@ -262,8 +262,8 @@ export default function RatePanel(p: Props) {
       {shown?.url && (
         <div className="row">
           <audio controls src={shown.url} aria-label="This take" />
-          <a className="btn sm" href={shown.url} download={p.title + ' take.wav'}>
-            Download take
+          <a className="btn sm" href={shown.url} download={p.title + ' take.wav'} title="The take exactly as recorded (uncompressed)">
+            Download WAV (original quality)
           </a>
         </div>
       )}
@@ -279,6 +279,9 @@ export default function RatePanel(p: Props) {
           <button className="btn primary sm" disabled={saving || shown.saved}>
             {shown.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save recording'}
           </button>
+          <span className="muted small rp-format">
+            Saved as Opus, 96 kbps: sounds the same, about 7× smaller. For the uncompressed original, download the WAV before you leave.
+          </span>
         </form>
       )}
       {shown?.res.ok && (

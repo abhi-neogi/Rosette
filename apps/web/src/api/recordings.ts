@@ -20,8 +20,10 @@ export interface Recording {
   duration: number | null;
   size: number;
   created: number;
+  /** how it's stored: Opus (96 kbps, since compression) or WAV (earlier, and imported) */
+  format: 'opus' | 'wav';
 }
-export type RecordingMeta = Omit<Recording, 'id' | 'size' | 'created'>;
+export type RecordingMeta = Omit<Recording, 'id' | 'size' | 'created' | 'format'>;
 
 const BASE = import.meta.env.VITE_API_URL ?? '';
 const one = (id: string) => `/api/recordings/${encodeURIComponent(id)}`;

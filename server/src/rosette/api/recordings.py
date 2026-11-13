@@ -6,7 +6,10 @@
     PATCH  /api/recordings/{id}           rename
     DELETE /api/recordings/{id}           remove (kept, so it can be restored)
     POST   /api/recordings/{id}/restore
-    GET    /api/recordings/{id}/audio     the WAV; supports Range requests, so players can seek
+    GET    /api/recordings/{id}/audio     the audio; supports Range requests, so players can seek
+
+Takes are sent as WAV and stored as Opus at 96 kbps in WebM (practically indistinguishable for a solo guitar, about
+7–8× smaller). Recordings saved before that, and those imported from the original app, stay WAV.
 
 The audio goes to the blob store (a cloud bucket when hosted), never served to anyone but its owner.
 """
@@ -18,12 +21,14 @@ import time
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import User, current_user, require
 from ..models import Piece, Recording, now_ms
+from ..services.audio import AudioError, wav_to_opus
 from ..storage import BlobNotFound, BlobStore
 from . import deps
 from .pieces import CamelModel, _read_upload
@@ -86,9 +91,17 @@ Blobs = Annotated[BlobStore, Depends(deps.blobs)]
 Me = Annotated[User, Depends(current_user)]
 
 
+def audio_format(r: Recording) -> str:
+    """ "opus" (saved since recordings were compressed) or "wav" (earlier ones, and the original app's)."""
+    return "opus" if r.audio_key.endswith(".webm") else "wav"
+
+
+MIME = {"opus": "audio/webm", "wav": "audio/wav"}
+
+
 def out(r: Recording) -> dict[str, Any]:
     return {**r.meta, "id": r.id, "pieceId": r.piece_id, "title": r.title, "name": r.name, "size": r.size,
-            "duration": r.duration, "created": r.created_at}  # fmt: skip
+            "duration": r.duration, "created": r.created_at, "format": audio_format(r)}  # fmt: skip
 
 
 def _get(db: Session, me: User, rec_id: str, removed: bool = False) -> Recording:
@@ -146,11 +159,16 @@ async def save_recording(
     data = await _read_upload(file, MAX_AUDIO)
     if not is_wav(data):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Expected a WAV recording.")
+    # stored as Opus at 96 kbps (about 7–8× smaller; the rating was made from the original in the browser)
+    try:
+        opus, seconds = await run_in_threadpool(wav_to_opus, data)
+    except AudioError as e:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(e)) from None
     rid = new_rec_id()
-    key = f"users/{me.id}/recordings/{rid}.wav"
-    blobs.put(key, data, "audio/wav")
+    key = f"users/{me.id}/recordings/{rid}.webm"
+    blobs.put(key, opus, MIME["opus"])
     r = Recording(user_id=me.id, id=rid, piece_id=link_piece(db, me, m.piece_id), title=m.title.strip() or "Recording",
-                  name=m.name.strip(), audio_key=key, size=len(data), duration=m.duration,
+                  name=m.name.strip(), audio_key=key, size=len(opus), duration=m.duration or round(seconds),
                   overall=m.scores.overall if m.scores else None, meta=clean_meta(m))  # fmt: skip
     db.add(r)
     db.commit()
@@ -200,7 +218,7 @@ def recording_audio(
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=31536000, immutable"}
     m = RANGE.match(range or "")
     if not m or (not m[1] and not m[2]):
-        return Response(data, media_type="audio/wav", headers=headers)
+        return Response(data, media_type=MIME[audio_format(r)], headers=headers)
     if m[1]:
         start, end = int(m[1]), min(size - 1, int(m[2])) if m[2] else size - 1
     else:  # the last n bytes
@@ -209,5 +227,8 @@ def recording_audio(
         return Response(status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE, headers={"Content-Range": f"bytes */{size}"})
     headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     return Response(
-        data[start : end + 1], status_code=status.HTTP_206_PARTIAL_CONTENT, media_type="audio/wav", headers=headers
+        data[start : end + 1],
+        status_code=status.HTTP_206_PARTIAL_CONTENT,
+        media_type=MIME[audio_format(r)],
+        headers=headers,
     )

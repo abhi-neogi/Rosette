@@ -58,7 +58,8 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   for admins, an Accounts page (roles, special features, turn an account off, one-time passwords, remove). Admins can
   share a book with everyone (after confirming they have the right to); others add a copy from the shared library.
 - **Rate a piece** (special feature, admins for now): record bars of a piece with the metronome or freely (rubato is
-  followed), rated against the score bar by bar, with the bars coloured on the tab; save takes to **My recordings**
+  followed), rated against the score bar by bar, with the bars coloured on the tab; download the take as WAV in
+  original quality, or save it to **My recordings** (stored as Opus, 96 kbps: about 7× smaller)
   (scores over time, rename, delete with Undo).
 - **Exercise generator** (practice room): scales (major, three minors, pentatonics, blues, whole tone, chromatic),
   the seven modes, intervals, triads and 7th chords in any key and 1–3 octaves, spelled correctly for the key and

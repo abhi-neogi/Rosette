@@ -15,7 +15,7 @@ const when = (t: number) =>
   ', ' +
   new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const dur = (s: number | null) => (s == null ? '' : Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'));
-const mb = (n: number) => (n ? (n / 1048576).toFixed(1) + ' MB' : '');
+const mb = (n: number) => (!n ? '' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 const groupKey = (r: Recording) => r.pieceId || 'title:' + r.title;
 type Sort = 'new' | 'best' | 'old';
 const SORTS: Record<Sort, (a: Recording, b: Recording) => number> = {
@@ -199,8 +199,13 @@ function Card({ r, onRemove, onRenamed }: { r: Recording; onRemove(): void; onRe
         )}
       </div>
       <div className="rc-acts">
-        <a className="btn sm" download={`${r.title || 'Recording'} ${r.name || r.id}.wav`} href={recordingAudioUrl(r.id)}>
-          Download
+        <a
+          className="btn sm"
+          download={`${r.title || 'Recording'} ${r.name || r.id}.${r.format === 'opus' ? 'webm' : 'wav'}`}
+          href={recordingAudioUrl(r.id)}
+          title={r.format === 'opus' ? 'Opus audio, 96 kbps (plays in browsers, VLC and most phones)' : 'Uncompressed WAV'}
+        >
+          Download ({r.format === 'opus' ? 'Opus' : 'WAV'})
         </a>
         <button className="btn sm danger" onClick={onRemove}>
           Delete

@@ -55,12 +55,15 @@ def test_save_list_and_play(client):
     assert "evil" not in rec and rec["pieceId"] is None
     assert [x["id"] for x in client.get("/api/recordings").json()] == [rec["id"]]
     audio = client.get(f"/api/recordings/{rec['id']}/audio")
-    assert audio.status_code == 200 and audio.content == wav() and audio.headers["accept-ranges"] == "bytes"
+    assert audio.status_code == 200 and audio.headers["accept-ranges"] == "bytes"
+    # stored as Opus in WebM, not the WAV that was sent
+    assert audio.headers["content-type"] == "audio/webm" and audio.content[:4] == b"\x1aE\xdf\xa3"
+    assert rec["format"] == "opus" and rec["size"] == len(audio.content)
 
 
 def test_audio_can_be_seeked(client):
     rid = save(client).json()["id"]
-    full = wav()
+    full = client.get(f"/api/recordings/{rid}/audio").content
     part = client.get(f"/api/recordings/{rid}/audio", headers={"Range": "bytes=100-199"})
     assert part.status_code == 206 and part.content == full[100:200]
     assert part.headers["content-range"] == f"bytes 100-199/{len(full)}"

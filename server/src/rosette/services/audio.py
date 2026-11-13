@@ -1,0 +1,74 @@
+"""Compressing takes for storage: WAV in, Opus out (96 kbps mono in a WebM file).
+
+Opus at 96 kbps is practically indistinguishable from the original for a solo guitar, and about 8 times smaller than
+16-bit WAV. Ratings are worked out in the browser from the original samples before anything is saved, so they're not
+affected; the person can also download the original WAV from the take's results before leaving the page.
+
+WebM is the container every current browser plays Opus in (Safari included). Encoding uses FFmpeg's libopus through
+PyAV, so nothing has to be installed on the machine.
+"""
+
+import io
+import wave
+
+import av
+import numpy as np
+
+OPUS_BITRATE = 96_000
+OPUS_RATE = 48_000  # Opus works at 48 kHz (other rates are resampled)
+
+
+class AudioError(ValueError):
+    """The upload isn't audio Rosette can read."""
+
+
+def read_wav(data: bytes) -> tuple[np.ndarray, int]:
+    """16-bit PCM WAV -> (mono float32 samples in -1..1, sample rate)."""
+    try:
+        with wave.open(io.BytesIO(data)) as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+                raise AudioError("Expected a 16-bit PCM WAV recording.")
+            channels, rate = w.getnchannels(), w.getframerate()
+            pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    except (wave.Error, EOFError) as e:
+        raise AudioError("That isn't a WAV recording Rosette can read.") from e
+    if channels > 1:
+        pcm = pcm[: len(pcm) - len(pcm) % channels].reshape(-1, channels).mean(axis=1)
+    return (pcm.astype(np.float32) / 32768.0), rate
+
+
+def wav_to_opus(data: bytes, bitrate: int = OPUS_BITRATE) -> tuple[bytes, float]:
+    """A WAV take -> (Opus in WebM bytes, duration in seconds)."""
+    samples, rate = read_wav(data)
+    if not len(samples):
+        raise AudioError("The recording is empty.")
+    out = io.BytesIO()
+    with av.open(out, mode="w", format="webm") as container:
+        stream = container.add_stream("libopus", rate=OPUS_RATE)
+        stream.bit_rate = bitrate
+        stream.layout = "mono"
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=OPUS_RATE)  # libopus takes 16-bit
+        step = 4096
+        for i in range(0, len(samples), step):
+            frame = av.AudioFrame.from_ndarray(samples[i : i + step].reshape(1, -1), format="flt", layout="mono")
+            frame.sample_rate = rate
+            for rf in resampler.resample(frame):
+                for packet in stream.encode(rf):
+                    container.mux(packet)
+        for rf in resampler.resample(None):
+            for packet in stream.encode(rf):
+                container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+    return out.getvalue(), len(samples) / rate
+
+
+def decode_to_samples(data: bytes) -> tuple[np.ndarray, int]:
+    """Any audio PyAV reads -> (mono float32 samples, rate). For checks and tests."""
+    with av.open(io.BytesIO(data)) as c:
+        frames = [
+            f.to_ndarray().astype(np.float32).reshape(f.to_ndarray().shape[0], -1).mean(axis=0)
+            for f in c.decode(audio=0)
+        ]
+        rate = c.streams.audio[0].rate
+    return (np.concatenate(frames) if frames else np.zeros(0, np.float32)), rate
