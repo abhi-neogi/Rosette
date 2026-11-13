@@ -1,9 +1,7 @@
 import json
 import time
 
-from fastapi.testclient import TestClient
-
-from rosette.main import create_app
+from conftest import admin_client
 from rosette.services.audiveris import Reading
 from rosette.tools.import_legacy import import_library
 
@@ -114,7 +112,7 @@ def test_import_from_the_original_app(settings, tmp_path):
     assert rep.imported == ["Lágrima", "Spanish Romance"]
     assert import_library(old, settings, apply=True).skipped == ["Lágrima", "Spanish Romance"]  # safe to run again
 
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         pieces = {p["title"]: p for p in c.get("/api/pieces").json()}
         assert set(pieces) == {"Lágrima", "Spanish Romance"}
         lag, rom = pieces["Lágrima"], pieces["Spanish Romance"]

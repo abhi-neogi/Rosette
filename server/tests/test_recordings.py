@@ -1,10 +1,7 @@
 import json
 import struct
 
-from fastapi.testclient import TestClient
-
-from rosette.auth import User, current_user
-from rosette.main import create_app
+from conftest import admin_client, signed_up
 from rosette.tools.import_legacy import import_library
 
 
@@ -105,14 +102,21 @@ def test_linked_to_my_pieces_only(client):
     assert [x["id"] for x in client.get(f"/api/recordings?piece={pid}").json()] == [a["id"]]
 
 
-def test_saving_needs_the_feature(settings):
-    app = create_app(settings)
-    app.dependency_overrides[current_user] = lambda: User(id="bob", name="Bob")
-    with TestClient(app) as c:
-        assert c.get("/api/me").json()["features"] == []
-        r = save(c)
+def test_saving_needs_the_feature(client, app):
+    save(client)  # the admin's recording
+    with signed_up(app) as bob:
+        assert bob.get("/api/me").json()["features"] == []
+        r = save(bob)
         assert r.status_code == 403 and "Rate pieces" in r.json()["detail"]
-        assert c.get("/api/recordings").json() == []  # listing your own still works
+        assert bob.get("/api/recordings").json() == []  # listing your own still works, and only yours
+        # an admin grants the feature to Bob
+        uid = bob.get("/api/me").json()["id"]
+        assert client.patch(f"/api/admin/users/{uid}", json={"grants": ["rate_pieces", "nonsense"]}).json()[
+            "grants"
+        ] == ["rate_pieces"]
+        assert save(bob).status_code == 201
+        rid = bob.get("/api/recordings").json()[0]["id"]
+        assert client.get(f"/api/recordings/{rid}/audio").status_code == 404  # not the admin's either
 
 
 def test_import_old_recordings(settings, tmp_path):
@@ -133,7 +137,7 @@ def test_import_old_recordings(settings, tmp_path):
     rep = import_library(old, settings, apply=True)
     assert rep.recordings == 1 and "recording 20261112-000000-aaaaaa: audio missing" in rep.problems
     assert import_library(old, settings, apply=True).recordings_skipped == 1
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         (got,) = c.get("/api/recordings").json()
         lagrima = next(p for p in c.get("/api/pieces").json() if p["title"] == "Lágrima")
         assert (

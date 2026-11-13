@@ -1,0 +1,36 @@
+/* Sign in, profile and admin pages */
+.acct-narrow { max-width: 440px; margin: 24px auto; display: flex; flex-direction: column; gap: 14px; }
+.acct-narrow h1, .acct h1 { font: 600 34px var(--font-display); margin: 4px 0; }
+.acct-narrow .seg { align-self: flex-start; }
+.acct-form { display: flex; flex-direction: column; gap: 12px; }
+.acct-form h2 { margin: 0; font-size: 18px; }
+.acct-form label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+.acct-form input:not([type='checkbox']), .acct-form select, .acct-form textarea { min-height: 40px; font: inherit; color: var(--ink); }
+.acct-form textarea { resize: vertical; }
+.acct-form label.grow { flex: 1 1 200px; }
+.acct-form .row { align-items: flex-end; }
+.hint { font-size: 12.5px; color: var(--muted); }
+.acct-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.acct-or::before, .acct-or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.btn.google { display: inline-flex; justify-content: center; gap: 10px; text-decoration: none; }
+.acct header { margin-bottom: 16px; }
+.acct-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .acct-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+.acct-col { display: flex; flex-direction: column; gap: 16px; }
+.acct-features { margin: 0; padding-left: 18px; }
+
+.adm-tools { margin-bottom: 12px; }
+.adm-tools input { flex: 1 1 260px; max-width: 420px; min-height: 40px; }
+.adm-list { display: flex; flex-direction: column; gap: 10px; }
+.adm-user { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: space-between; }
+.adm-user.off { opacity: 0.7; }
+.adm-who { display: flex; gap: 12px; flex: 1 1 320px; min-width: 0; }
+.adm-who > div { min-width: 0; overflow-wrap: anywhere; }
+.avatar.sm { width: 36px; height: 36px; flex: none; display: grid; place-items: center; font-size: 15px; border-radius: 50%; background: var(--accent-soft); }
+.tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--accent-soft); }
+.tag.bad { background: color-mix(in srgb, var(--bad) 20%, transparent); }
+.adm-use { margin-top: 4px; }
+.adm-acts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.adm-acts .check { display: inline-flex; align-items: center; gap: 6px; }
+.adm-temp { flex-basis: 100%; margin: 0; padding: 10px; border-radius: 8px; background: var(--accent-soft); }
+.adm-temp code { font: 600 14px var(--font-mono); }

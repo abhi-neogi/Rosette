@@ -132,3 +132,66 @@ class Recording(Base):
     deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (Index("ix_recordings_user_piece", "user_id", "piece_id"),)
+
+
+class UserRow(Base):
+    """An account. Signs in with a password, Google, or both. `profile` holds what the person tells about
+    themselves (instrument, level, bio, favourite pieces); `grants` are special features given by an admin."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    username: Mapped[str] = mapped_column(String(32))
+    # lower case, so "Alice" and "alice" are the same name
+    username_key: Mapped[str] = mapped_column(String(32), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, nullable=True)  # lower case
+    name: Mapped[str] = mapped_column(String(80), default="")
+    role: Mapped[str] = mapped_column(String(16), default="user")  # "user" or "admin"
+    password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    grants: Mapped[list] = mapped_column(JSON, default=list)
+    # billing later: a plan name and when it ends (ms); features list which plans include them
+    plan: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    plan_ends: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    last_login: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # removed by an admin: can't sign in; their data is kept
+    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuthSession(Base):
+    """A signed-in browser or app. Only a SHA-256 hash of the token is stored, so a copy of the database can't be
+    used to sign in."""
+
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    expires_at: Mapped[int] = mapped_column(Integer)
+    last_seen: Mapped[int] = mapped_column(Integer, default=now_ms)
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
+
+
+class SharedBook(Base):
+    """A practice book an admin shared with everyone (after confirming they have the right to). People add a
+    copy to their own books; the shared one can be withdrawn without touching those copies."""
+
+    __tablename__ = "shared_books"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    short: Mapped[str] = mapped_column(String(40))
+    file_key: Mapped[str] = mapped_column(String(400))
+    size: Mapped[int] = mapped_column(Integer)
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    template: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exercises: Mapped[list] = mapped_column(JSON, default=list)
+    # where it came from: the admin's book
+    from_user: Mapped[str] = mapped_column(String(32))
+    from_book: Mapped[str] = mapped_column(String(48))
+    shared_by: Mapped[str] = mapped_column(String(32))
+    shared_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)

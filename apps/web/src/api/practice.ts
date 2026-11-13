@@ -2,8 +2,8 @@
 // waits in this browser and is sent the next time the log is loaded. Sessions have ids made here, so sending
 // one twice just saves it again.
 //
-// (With accounts, waiting sessions will be labelled with their owner, as the original app did, so on a shared
-// computer they only go into the right person's log.)
+// Waiting sessions are labelled with the account that practised, so on a shared computer they only ever go into
+// that person's log.
 
 import type { PracticeSession } from '@rosette/core';
 
@@ -12,16 +12,31 @@ import { api, apiVoid } from './client';
 const QUEUE = 'rosette:practice-queue';
 const BASE = import.meta.env.VITE_API_URL ?? '';
 
-function readQueue(): PracticeSession[] {
+type Waiting = PracticeSession & { owner?: string };
+let owner = '';
+/** Who is signed in (set by the app): waiting sessions are theirs. */
+export function setPracticeOwner(id: string) {
+  owner = id;
+}
+
+function readAll(): Waiting[] {
   try {
     return JSON.parse(localStorage.getItem(QUEUE) || '[]');
   } catch {
     return [];
   }
 }
+/** Only this account's waiting sessions (unlabelled ones are from before accounts: the admin's, id "local"). */
+const mine = (s: Waiting) => (s.owner ?? 'local') === owner;
+function readQueue(): PracticeSession[] {
+  return readAll()
+    .filter(mine)
+    .map(({ owner: _o, ...s }) => s); // eslint-disable-line @typescript-eslint/no-unused-vars
+}
 function writeQueue(q: PracticeSession[]) {
+  const all = [...readAll().filter((s) => !mine(s)), ...q.map((s) => ({ ...s, owner }))];
   try {
-    if (q.length) localStorage.setItem(QUEUE, JSON.stringify(q));
+    if (all.length) localStorage.setItem(QUEUE, JSON.stringify(all));
     else localStorage.removeItem(QUEUE);
   } catch {
     /* storage unavailable: nothing more we can do */

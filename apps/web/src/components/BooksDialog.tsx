@@ -1,11 +1,23 @@
 // Managing practice books: upload a PDF (its bookmarks can become exercises), rename, remove (with Undo), and
 // edit a book's exercises (a title and a page each, optionally a key, a numbered set and a section).
+// The shared library: books an admin shared with everyone; adding one makes your own copy.
 
 import { BOOK_TEMPLATES, TEMPLATE_EXERCISES, type CustomExercise } from '@rosette/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
-import { removeBook, restoreBook, updateBook, uploadBook, type Book } from '../api/books';
+import { useMe } from '../api/account';
+import {
+  importSharedBook,
+  listSharedBooks,
+  removeBook,
+  restoreBook,
+  shareBook,
+  unshareBook,
+  updateBook,
+  uploadBook,
+  type Book,
+} from '../api/books';
 import { readPdfFile, type Bookmark } from '../pdf/pdf';
 import { toast } from './Toaster';
 import './BooksDialog.css';
@@ -13,7 +25,7 @@ import './BooksDialog.css';
 const KEYS = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const nice = (k: string) => k.replace('#', '♯').replace(/^(.)b$/, '$1♭');
 const KIND: Record<CustomExercise['kind'], string> = { scale: 'Scale', arpeggio: 'Arpeggio / chords', study: 'Study or piece' };
-export type BooksView = { v: 'mine' } | { v: 'upload' } | { v: 'exercises'; id: string };
+export type BooksView = { v: 'mine' } | { v: 'upload' } | { v: 'shared' } | { v: 'exercises'; id: string };
 
 interface Props {
   books: Book[];
@@ -30,6 +42,7 @@ export default function BooksDialog({ books, view, pageOnScreen, onView, onClose
   const dlg = useRef<HTMLDialogElement>(null);
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['books'] });
+  const admin = useMe().data?.role === 'admin';
   useEffect(() => {
     const d = dlg.current!;
     if (!d.open) d.showModal();
@@ -51,15 +64,29 @@ export default function BooksDialog({ books, view, pageOnScreen, onView, onClose
         </button>
       </div>
       <div className="seg" role="tablist">
-        <button role="tab" aria-pressed={view.v !== 'upload'} onClick={() => onView({ v: 'mine' })}>
+        <button role="tab" aria-pressed={view.v === 'mine' || view.v === 'exercises'} onClick={() => onView({ v: 'mine' })}>
           My books
+        </button>
+        <button role="tab" aria-pressed={view.v === 'shared'} onClick={() => onView({ v: 'shared' })}>
+          Shared library
         </button>
         <button role="tab" aria-pressed={view.v === 'upload'} onClick={() => onView({ v: 'upload' })}>
           Upload a book
         </button>
       </div>
       <div className="bd-body">
-        {view.v === 'mine' && <MyBooks books={books} onView={onView} refresh={refresh} />}
+        {view.v === 'mine' && <MyBooks books={books} admin={admin} onView={onView} refresh={refresh} />}
+        {view.v === 'shared' && (
+          <Shared
+            books={books}
+            admin={admin}
+            onAdded={(b) => {
+              void refresh();
+              onAdded(b.id);
+              toast(`Added “${b.short}” to your books.`);
+            }}
+          />
+        )}
         {view.v === 'upload' && (
           <Upload
             onDone={(b, n) => {
@@ -79,7 +106,9 @@ export default function BooksDialog({ books, view, pageOnScreen, onView, onClose
           />
         )}
       </div>
-      <p className="muted small">Books are private to you. Only upload books you own a copy of.</p>
+      <p className="muted small">
+        Your books are private to you. Only upload books you own a copy of.{admin ? ' Share a book only if it’s public domain or yours to share.' : ''}
+      </p>
     </dialog>
   );
 }
@@ -89,8 +118,11 @@ function countOf(b: Book) {
   return n ? `${n} exercise${n > 1 ? 's' : ''}` : 'no exercises yet';
 }
 
-function MyBooks({ books, onView, refresh }: { books: Book[]; onView(v: BooksView): void; refresh(): void }) {
+function MyBooks({ books, admin, onView, refresh }: { books: Book[]; admin: boolean; onView(v: BooksView): void; refresh(): void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [rights, setRights] = useState(false);
+  const qc = useQueryClient();
   if (!books.length)
     return (
       <div className="bd-empty">
@@ -123,13 +155,20 @@ function MyBooks({ books, onView, refresh }: { books: Book[]; onView(v: BooksVie
               onBlur={(e) => save(b, 'short', e.target.value)}
             />
             <span className="muted small">
-              {[b.pages ? `${b.pages} pages` : '', countOf(b), b.template ? 'built-in exercises' : ''].filter(Boolean).join(' · ')}
+              {[b.pages ? `${b.pages} pages` : '', countOf(b), b.template ? 'built-in exercises' : '', b.sharedAs ? 'shared with everyone' : '', b.sharedFrom ? 'from the shared library' : '']
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           </div>
           <div className="bd-acts">
             <button className="btn sm" onClick={() => onView({ v: 'exercises', id: b.id })}>
               Exercises…
             </button>
+            {admin && !b.sharedFrom && (
+              <button className="btn sm" onClick={() => (setSharing(sharing === b.id ? null : b.id), setRights(false))} aria-expanded={sharing === b.id}>
+                {b.sharedAs ? 'Share again…' : 'Share…'}
+              </button>
+            )}
             <button
               className={'btn sm' + (confirm === b.id ? ' danger' : '')}
               onClick={() => {
@@ -147,9 +186,100 @@ function MyBooks({ books, onView, refresh }: { books: Book[]; onView(v: BooksVie
               {confirm === b.id ? 'Remove?' : 'Remove'}
             </button>
           </div>
+          {sharing === b.id && (
+            <div className="bd-share">
+              <p className="small">
+                {b.sharedAs
+                  ? 'Update the shared copy with this book’s title, exercises and PDF.'
+                  : 'Everyone using Rosette will see this book in the shared library and can add a copy to their books.'}
+              </p>
+              <label className="check small">
+                <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} /> This book is in the public domain, or I have the right to
+                share it.
+              </label>
+              <button
+                className="btn sm primary"
+                disabled={!rights}
+                onClick={() =>
+                  shareBook(b.id).then(
+                    () => {
+                      setSharing(null);
+                      refresh();
+                      void qc.invalidateQueries({ queryKey: ['shared-books'] });
+                      toast(`“${b.short}” is in the shared library.`);
+                    },
+                    (e) => toast(e.message),
+                  )
+                }
+              >
+                Share with everyone
+              </button>
+            </div>
+          )}
         </li>
       ))}
       <li className="muted small bd-hint">Titles save when you leave the box. The short name is what's on the book button.</li>
+    </ul>
+  );
+}
+
+function Shared({ books, admin, onAdded }: { books: Book[]; admin: boolean; onAdded(b: Book): void }) {
+  const q = useQuery({ queryKey: ['shared-books'], queryFn: listSharedBooks });
+  const [busy, setBusy] = useState('');
+  if (q.isLoading) return <p className="muted">Loading…</p>;
+  if (!q.data?.length)
+    return (
+      <div className="bd-empty">
+        <p>Nothing in the shared library yet.</p>
+        {admin && <p className="muted small">Share one of your books (My books → Share…) to put it here for everyone.</p>}
+      </div>
+    );
+  return (
+    <ul className="bd-list">
+      {q.data.map((s) => {
+        const have = books.find((b) => b.sharedFrom === s.id || b.sharedAs === s.id);
+        const n = (s.template ? TEMPLATE_EXERCISES.filter((e) => e.book === s.template).length : 0) + s.exercises.length;
+        return (
+          <li key={s.id}>
+            <div className="bd-main">
+              <span className="bd-title">{s.title}</span>
+              <span className="muted small">
+                {[s.pages ? `${s.pages} pages` : '', n ? `${n} exercises` : 'no exercises yet', 'shared ' + new Date(s.sharedAt).toLocaleDateString()].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+            <div className="bd-acts">
+              {have ? (
+                <span className="muted small">In your books</span>
+              ) : (
+                <button
+                  className="btn sm primary"
+                  disabled={busy === s.id}
+                  onClick={() => {
+                    setBusy(s.id);
+                    importSharedBook(s.id).then(onAdded, (e) => toast(e.message)).finally(() => setBusy(''));
+                  }}
+                >
+                  Add to my books
+                </button>
+              )}
+              {admin && (
+                <button
+                  className="btn sm"
+                  onClick={() =>
+                    unshareBook(s.id).then(
+                      () => (void q.refetch(), toast(`“${s.short}” is no longer shared. Copies people added stay theirs.`)),
+                      (e) => toast(e.message),
+                    )
+                  }
+                >
+                  Stop sharing
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+      <li className="muted small bd-hint">Adding a book makes your own copy: your exercises and progress on it are yours.</li>
     </ul>
   );
 }

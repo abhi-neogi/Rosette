@@ -3,6 +3,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import ADMIN_PASSWORD, admin_client
 from rosette.main import create_app
 from rosette.models import Piece
 from rosette.services.audiveris import Reading, RecognitionError
@@ -84,7 +85,7 @@ def test_refuses_other_file_types(client, name):
 
 def test_refuses_empty_and_too_large_files(settings):
     settings.max_upload_mb = 1
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         assert upload(c, "big.pdf", b"%PDF" + b"x" * (1 << 20)).status_code == 413
         assert upload(c, "empty.pdf", b"").status_code == 400
 
@@ -126,12 +127,13 @@ def test_other_users_pieces_are_invisible(client):
 
 
 def test_unfinished_recognition_resumes_after_a_restart(settings):
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         c.app.state.recognizer.reader = lambda *a: time.sleep(10)  # never finishes before shutdown
         pid = upload(c, "Interrupted.pdf", b"%PDF x").json()["id"]
     app = create_app(settings)
     app.state.recognizer.reader = fake_reader
     with TestClient(app) as c:
+        c.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PASSWORD})
         assert wait_until_done(c, pid)["status"] == "ready"
 
 

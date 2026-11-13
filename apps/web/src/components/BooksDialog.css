@@ -25,3 +25,6 @@
 .bd-exlist { list-style: none; margin: 0 0 6px; padding: 0; }
 .bd-exlist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .booksdlg .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.bd-share { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.bd-share p { margin: 0; }
+.bd-main span.bd-title { font-weight: 600; }

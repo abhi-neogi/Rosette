@@ -28,7 +28,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from ..auth import LOCAL_USER
+from ..accounts import ADMIN_ID
 from ..config import Settings, get_settings
 from ..db import Database, migrate
 from ..models import Book, Piece, PracticeSession, Recording, UserPrefs, new_id, now_ms
@@ -55,7 +55,7 @@ def _int(v) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
-def import_library(old_root: Path, settings: Settings, user_id: str = LOCAL_USER.id, apply: bool = False) -> Report:
+def import_library(old_root: Path, settings: Settings, user_id: str = ADMIN_ID, apply: bool = False) -> Report:
     lib = Path(old_root).expanduser() / "music-library"
     if not lib.is_dir():
         raise SystemExit(f"No music-library folder in {old_root}")

@@ -1,22 +1,32 @@
 """Who is making a request, and what they may use.
 
-Accounts arrive in a later module. Until then every request belongs to one local user (the owner of this
-machine, an admin), but all data is already stored per user, so adding real logins only changes this file
-(and adds the login endpoints).
+A request is signed in by the `rosette_session` cookie (the web app) or an `Authorization: Bearer` token (the phone
+apps, later). Every endpoint that touches someone's data depends on `current_user`, and every query is scoped to
+that user's id.
 
-Special features are privileges: for now admins have them; later they can come with a plan or be granted.
+Special features are privileges: admins have them, an admin can grant one to anyone, and later a plan can include
+them (billing then only sets the plan).
 """
 
+import time
 from dataclasses import dataclass, field
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from . import accounts
+from .api import deps
+from .models import UserRow
+
+SESSION_COOKIE = "rosette_session"
 
 FEATURES: dict[str, dict] = {
     "rate_pieces": {
         "name": "Rate pieces",
         "about": "Record a whole piece and have it rated against the score, bar by bar; save recordings.",
         "roles": {"admin"},
+        "plans": set(),
     },
 }
 
@@ -27,22 +37,50 @@ class User:
     name: str
     role: str = "user"
     grants: frozenset[str] = field(default_factory=frozenset)
+    plan: str | None = None
+    plan_ends: int | None = None
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+    def plan_active(self) -> bool:
+        return bool(self.plan) and (not self.plan_ends or self.plan_ends > time.time() * 1000)
 
     def can(self, feature: str) -> bool:
         f = FEATURES.get(feature)
-        return bool(f) and (self.role in f["roles"] or feature in self.grants)
+        if not f:
+            return False
+        return self.role in f["roles"] or feature in self.grants or (self.plan_active() and self.plan in f["plans"])
 
     @property
     def features(self) -> list[str]:
         return sorted(f for f in FEATURES if self.can(f))
 
+    @classmethod
+    def of(cls, u: UserRow) -> "User":
+        return cls(id=u.id, name=u.name or u.username, role=u.role, grants=frozenset(u.grants or []), plan=u.plan,
+                   plan_ends=u.plan_ends)  # fmt: skip
 
-LOCAL_USER = User(id="local", name="Me", role="admin")
+
+def request_token(request: Request) -> str | None:
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.cookies.get(SESSION_COOKIE)
 
 
-def current_user() -> User:
+def current_row(request: Request, db: Annotated[Session, Depends(deps.db)]) -> UserRow:
+    """FastAPI dependency: the signed-in account (401 if nobody is signed in)."""
+    u = accounts.user_for_token(db, request_token(request))
+    if not u:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in.")
+    return u
+
+
+def current_user(row: Annotated[UserRow, Depends(current_row)]) -> User:
     """FastAPI dependency: the user making this request."""
-    return LOCAL_USER
+    return User.of(row)
 
 
 def require(feature: str):
@@ -54,3 +92,9 @@ def require(feature: str):
         return me
 
     return dep
+
+
+def require_admin(me: Annotated[User, Depends(current_user)]) -> User:
+    if not me.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can do that.")
+    return me

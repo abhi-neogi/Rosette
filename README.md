@@ -33,6 +33,10 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   click, or evenness without it), notes (in the key, skips and repeats) and tone, with what to work on and every note
   on a timeline; a one-time calibration measures the speaker-to-microphone delay. Takes count as practice. All the
   listening happens in the browser.
+- **Accounts**: sign in with a username or email and password, or Google. Each person's pieces, books, practice log
+  and recordings are their own. A profile page (name, email, instrument, level, about you, password, Google link) and,
+  for admins, an Accounts page (roles, special features, turn an account off, one-time passwords, remove). Admins can
+  share a book with everyone (after confirming they have the right to); others add a copy from the shared library.
 - **Rate a piece** (special feature, admins for now): record bars of a piece with the metronome or freely (rubato is
   followed), rated against the score bar by bar, with the bars coloured on the tab; save takes to **My recordings**
   (scores over time, rename, delete with Undo).
@@ -92,6 +96,16 @@ Anywhere else: copy `.env.example` to `.env` and set `ROSETTE_AUDIVERIS_PATH`. C
 ### With Docker
 
 Not needed yet. A Docker image (with Audiveris built in) arrives with hosting; `.env` settings carry over unchanged.
+
+### Signing in
+
+The first start creates the **master admin**, who owns everything made before accounts existed. Its password is
+written to `data/admin-password.txt` (readable only by you): sign in, change the password on the Profile page, then
+delete the file. Or set `ROSETTE_ADMIN_PASSWORD` in `.env` before the first start.
+
+**Google sign-in** (optional): in Google Cloud Console, create an OAuth client of type *Web application* with the
+redirect address `http://localhost:5173/api/auth/google/callback` (and your public address later), then either save
+its JSON as `data/google-oauth.json` or set `ROSETTE_GOOGLE_CLIENT_ID` and `ROSETTE_GOOGLE_CLIENT_SECRET`.
 
 ### Bringing over the original app's library
 

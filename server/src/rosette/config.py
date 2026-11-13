@@ -31,6 +31,20 @@ class Settings(BaseSettings):
     omr_workers: int = 1
 
     max_upload_mb: int = 60
+
+    # ---- accounts ----
+    # The master admin's password on first start. Empty: a random one is written to data_dir/admin-password.txt.
+    admin_password: str = ""
+    # Anyone may create an account (turn off to keep a private site)
+    allow_signup: bool = True
+    session_days: int = 30
+    # The address people use (https://… when hosted). Empty: taken from each request. Used for Google's
+    # redirect address and for marking the login cookie Secure.
+    public_url: str = ""
+    # Google sign-in (OAuth client of type "Web application"). Or put the JSON file Google gives you at
+    # data_dir/google-oauth.json. Its redirect address must be <public url>/api/auth/google/callback.
+    google_client_id: str = ""
+    google_client_secret: str = ""
     # Built web app to serve (apps/web/dist). The dev setup uses Vite's own server instead.
     web_dist: Path = REPO_ROOT / "apps" / "web" / "dist"
 

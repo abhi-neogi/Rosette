@@ -1,8 +1,6 @@
 import json
 
-from fastapi.testclient import TestClient
-
-from rosette.main import create_app
+from conftest import admin_client
 from rosette.tools.import_legacy import import_library
 
 PDF = b"%PDF-1.4 a book"
@@ -78,7 +76,7 @@ def test_import_keeps_ids_templates_and_exercises(settings, tmp_path):
     rep = import_library(old, settings, apply=True)
     assert rep.books == ["Segovia scales", "Sor 12 Studies"] and "book gone: file missing" in rep.problems
     assert import_library(old, settings, apply=True).books_skipped == 2
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         got = {b["id"]: b for b in c.get("/api/books").json()}
         assert got["segovia"]["template"] == "segovia" and got["segovia"]["pages"] == 9
         assert got["b-1234"]["exercises"][0]["title"] == "Study 1"

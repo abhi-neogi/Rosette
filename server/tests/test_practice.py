@@ -1,8 +1,6 @@
 import json
 
-from fastapi.testclient import TestClient
-
-from rosette.main import create_app
+from conftest import admin_client
 from rosette.models import Piece
 from rosette.tools.import_legacy import import_library
 
@@ -72,7 +70,7 @@ def test_import_brings_the_practice_log_linked_to_pieces(settings, tmp_path):
     rep = import_library(old, settings, apply=True)
     assert (rep.sessions, rep.sessions_linked) == (2, 1)
     assert import_library(old, settings, apply=True).sessions_skipped == 2
-    with TestClient(create_app(settings)) as c:
+    with admin_client(settings) as c:
         lag = next(p for p in c.get("/api/pieces").json() if p["title"] == "Lágrima")
         got = {s["id"]: s for s in c.get("/api/practice/sessions").json()}
         assert got["s1"]["pieceId"] == lag["id"] and got["s1"]["exKey"] == f"piece|{lag['id']}|P1"

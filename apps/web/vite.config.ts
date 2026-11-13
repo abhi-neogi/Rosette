@@ -8,7 +8,9 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true, // reachable from a phone on the same Wi-Fi, for testing on a real device
-    proxy: { '/api': process.env.ROSETTE_API ?? 'http://127.0.0.1:8787' },
+    // changeOrigin off: the API sees the address the browser used (its same-site check and Google's return
+    // address depend on it)
+    proxy: { '/api': { target: process.env.ROSETTE_API ?? 'http://127.0.0.1:8787', changeOrigin: false } },
   },
   // OpenSheetMusicDisplay (~1.2 MB) is its own chunk, loaded only when the sheet music view opens
   build: { chunkSizeWarningLimit: 1300 },

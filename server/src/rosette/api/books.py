@@ -6,8 +6,15 @@
     DELETE /api/books/{id}           remove (kept, so it can be restored)
     POST   /api/books/{id}/restore
     GET    /api/books/{id}/file      the PDF
+    POST   /api/books/{id}/share     { confirm: true }: an admin shares it with everyone
 
-A book's PDF is only ever served to its owner. (Sharing books with everyone, by an admin, comes with accounts.)
+    GET    /api/shared-books                 the shared library
+    POST   /api/shared-books/{id}/import     add a copy to my books
+    GET    /api/shared-books/{id}/file
+    DELETE /api/shared-books/{id}            stop sharing (admins); copies people added stay theirs
+
+A book's PDF is only served to its owner. Sharing is an admin action that needs a confirmation that the book is
+public domain or theirs to share; it copies the book into the shared library and records who shared it and when.
 """
 
 import re
@@ -19,14 +26,15 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import User, current_user
+from ..auth import User, current_user, require_admin
 from ..config import Settings
-from ..models import Book, now_ms
+from ..models import Book, SharedBook, now_ms
 from ..storage import BlobNotFound, BlobStore
 from . import deps
 from .pieces import CamelModel, _read_upload
 
 router = APIRouter(prefix="/api/books", tags=["books"])
+shared_router = APIRouter(prefix="/api/shared-books", tags=["books"])
 
 BOOK_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 KEYS = {"C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"}
@@ -44,13 +52,29 @@ class BookOut(CamelModel):
     size: int
     source: dict[str, Any] | None
     created_at: int
+    # the shared book it was copied from, and whether it's shared now (its id in the shared library)
+    shared_from: str | None = None
+    shared_as: str | None = None
 
     @classmethod
-    def of(cls, b: Book) -> "BookOut":
+    def of(cls, b: Book, shared_as: str | None = None) -> "BookOut":
         return cls(
             id=b.id, title=b.title, short=b.short, pages=b.pages, template=b.template, exercises=b.exercises or [],
-            size=b.size, source=b.source, created_at=b.created_at,
+            size=b.size, source=b.source, created_at=b.created_at, shared_from=(b.source or {}).get("sharedFrom"),
+            shared_as=shared_as,
         )  # fmt: skip
+
+
+class SharedOut(CamelModel):
+    id: str
+    title: str
+    short: str
+    pages: int | None
+    template: str | None
+    exercises: list[dict[str, Any]]
+    size: int
+    shared_at: int
+    shared_by: str | None = None  # admins only
 
 
 class BookUpdate(CamelModel):
@@ -101,10 +125,16 @@ def _get(db: Session, me: User, book_id: str, removed: bool = False) -> Book:
     return b
 
 
+def _shared_ids(db: Session, me: User) -> dict[str, str]:
+    """my book id -> its id in the shared library"""
+    return dict(db.execute(select(SharedBook.from_book, SharedBook.id).where(SharedBook.from_user == me.id)).all())
+
+
 @router.get("", response_model=list[BookOut])
 def list_books(db: Db, me: Me) -> list[BookOut]:
     rows = db.scalars(select(Book).where(Book.user_id == me.id, Book.deleted_at.is_(None)).order_by(Book.created_at))
-    return [BookOut.of(b) for b in rows]
+    shared = _shared_ids(db, me)
+    return [BookOut.of(b, shared.get(b.id)) for b in rows]
 
 
 @router.post("", response_model=BookOut, status_code=status.HTTP_201_CREATED)
@@ -171,3 +201,99 @@ def book_file(book_id: str, db: Db, blobs: Blobs, me: Me) -> Response:
     return Response(
         data, media_type="application/pdf", headers={"Cache-Control": "private, max-age=31536000, immutable"}
     )
+
+
+# ---------- the shared library ----------
+class ShareIn(CamelModel):
+    confirm: bool = False
+
+
+TEMPLATES = ("segovia", "grades", "giuliani")
+
+
+@router.post("/{book_id}/share", response_model=SharedOut)
+def share_book(
+    book_id: str, body: ShareIn, db: Db, blobs: Blobs, me: Annotated[User, Depends(require_admin)]
+) -> SharedOut:
+    if not body.confirm:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please confirm you have the right to share this book.")
+    b = _get(db, me, book_id)
+    sb = db.scalar(select(SharedBook).where(SharedBook.from_user == me.id, SharedBook.from_book == b.id))
+    if not sb:
+        sid = "s-" + secrets.token_hex(4)
+        sb = SharedBook(
+            id=sid, file_key=f"shared/books/{sid}.pdf", from_user=me.id, from_book=b.id, size=0, title="", short=""
+        )
+        db.add(sb)
+    blobs.put(sb.file_key, blobs.get(b.file_key), "application/pdf")
+    # sharing again updates the shared copy (title, exercises, a new PDF)
+    sb.title, sb.short, sb.pages, sb.template, sb.exercises = b.title, b.short, b.pages, b.template, b.exercises or []
+    sb.size, sb.shared_by, sb.shared_at, sb.rights_confirmed = b.size, me.id, now_ms(), True
+    db.commit()
+    return _shared_out(sb, me)
+
+
+def _shared_out(sb: SharedBook, me: User) -> SharedOut:
+    return SharedOut(id=sb.id, title=sb.title, short=sb.short, pages=sb.pages, template=sb.template,
+                     exercises=sb.exercises or [], size=sb.size, shared_at=sb.shared_at,
+                     shared_by=sb.shared_by if me.is_admin else None)  # fmt: skip
+
+
+def _shared(db: Session, sid: str) -> SharedBook:
+    sb = db.get(SharedBook, sid) if BOOK_ID.match(sid or "") else None
+    if not sb:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That book is no longer in the shared library.")
+    return sb
+
+
+@shared_router.get("", response_model=list[SharedOut])
+def list_shared(db: Db, me: Me) -> list[SharedOut]:
+    return [_shared_out(sb, me) for sb in db.scalars(select(SharedBook).order_by(SharedBook.title))]
+
+
+@shared_router.post("/{sid}/import", response_model=BookOut)
+def import_shared(sid: str, response: Response, db: Db, blobs: Blobs, me: Me) -> BookOut:
+    sb = _shared(db, sid)
+    for b in db.scalars(select(Book).where(Book.user_id == me.id, Book.deleted_at.is_(None))):
+        if (b.source or {}).get("sharedFrom") == sid or (sb.from_user == me.id and sb.from_book == b.id):
+            response.status_code = status.HTTP_200_OK
+            return BookOut.of(b)  # already in my books
+    # a built-in book keeps its usual id when it's free, so its practice log entries group the same way
+    bid = (
+        sb.template
+        if sb.template in TEMPLATES and not db.get(Book, (me.id, sb.template))
+        else "b-" + secrets.token_hex(4)
+    )
+    key = f"users/{me.id}/books/{bid}-{secrets.token_hex(2)}.pdf"
+    try:
+        blobs.put(key, blobs.get(sb.file_key), "application/pdf")
+    except BlobNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The shared book's file is missing.") from None
+    old = db.get(Book, (me.id, bid))  # a removed book with the same id: replaced
+    if old:
+        db.delete(old)
+        db.flush()
+    b = Book(user_id=me.id, id=bid, title=sb.title, short=sb.short, file_key=key, size=sb.size, pages=sb.pages,
+             template=sb.template, exercises=sb.exercises or [], source={"sharedFrom": sid})  # fmt: skip
+    db.add(b)
+    db.commit()
+    response.status_code = status.HTTP_201_CREATED
+    return BookOut.of(b)
+
+
+@shared_router.get("/{sid}/file")
+def shared_file(sid: str, db: Db, blobs: Blobs, _: Me) -> Response:
+    sb = _shared(db, sid)
+    try:
+        data = blobs.get(sb.file_key)
+    except BlobNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "File missing") from None
+    return Response(data, media_type="application/pdf", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@shared_router.delete("/{sid}", status_code=status.HTTP_204_NO_CONTENT)
+def unshare(sid: str, db: Db, blobs: Blobs, _: Annotated[User, Depends(require_admin)]) -> None:
+    sb = _shared(db, sid)
+    blobs.delete(sb.file_key)
+    db.delete(sb)
+    db.commit()

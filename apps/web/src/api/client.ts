@@ -13,8 +13,12 @@ export class ApiError extends Error {
 // The API's address. Empty = same origin (Vite forwards /api in development). The phone apps will set it.
 const BASE = import.meta.env.VITE_API_URL ?? '';
 
+/** Fires 'signed-out' when the server answers 401 (the session ended: signed out elsewhere, turned off...). */
+export const authEvents = new EventTarget();
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const r = await fetch(BASE + path, init);
+  const r = await fetch(BASE + path, { credentials: 'include', ...init });
+  if (r.status === 401) authEvents.dispatchEvent(new Event('signed-out'));
   if (!r.ok) {
     let message = `Something went wrong (${r.status})`;
     try {
@@ -38,7 +42,8 @@ export async function apiVoid(path: string, init?: RequestInit): Promise<void> {
 }
 
 export async function apiBytes(path: string): Promise<ArrayBuffer> {
-  const r = await fetch(BASE + path);
+  const r = await fetch(BASE + path, { credentials: 'include' });
+  if (r.status === 401) authEvents.dispatchEvent(new Event('signed-out'));
   if (!r.ok) throw new ApiError(`Could not download (${r.status})`, r.status);
   return r.arrayBuffer();
 }

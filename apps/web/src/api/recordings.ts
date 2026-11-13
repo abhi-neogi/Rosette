@@ -1,5 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
-
 import { api, apiVoid } from './client';
 
 /** A saved take and how it was rated. */
@@ -41,13 +39,4 @@ export const renameRecording = (id: string, name: string) =>
 export const removeRecording = (id: string) => apiVoid(one(id), { method: 'DELETE' });
 export const restoreRecording = (id: string) => api<Recording>(one(id) + '/restore', { method: 'POST' });
 
-export interface Me {
-  id: string;
-  name: string;
-  role: string;
-  /** special features on this account (e.g. "rate_pieces") */
-  features: string[];
-}
-export const getMe = () => api<Me>('/api/me');
-/** Who is signed in and what they may use (cached for the page's life). */
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: getMe, staleTime: Infinity });
+export { useMe, type Me } from './account';
