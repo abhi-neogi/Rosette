@@ -2,13 +2,22 @@
 // see notes, timing and tone against the score, bar by bar. Takes can be saved to My recordings.
 // Loaded only for accounts with the feature (a separate file, not part of the main download).
 
-import { encodeWav, expectedEvents, ratePiece, type Part, type PieceRating, type ScoreEvent, type Take } from '@rosette/core';
+import {
+  encodeWav,
+  expectedEvents,
+  ratePiece,
+  type Part,
+  type PieceRating,
+  type ScoreEvent,
+  type Take,
+} from '@rosette/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { listRecordings, recordingAudioUrl, saveRecording } from '../api/recordings';
 import type { Player, PlayRequest } from '../audio/player';
+import { encodeOpus } from '../audio/opus';
 import { Recorder, canRecord, getLatency } from '../audio/recorder';
 import { toast } from './Toaster';
 import './RecordTake.css';
@@ -49,6 +58,8 @@ interface Shown {
   res: PieceRating;
   run: Run;
   wav: Blob | null;
+  /** the take's samples, compressed when it's saved */
+  take: { samples: Float32Array; sr: number };
   url: string | null;
   duration: number;
   saved: boolean;
@@ -124,7 +135,13 @@ export default function RatePanel(p: Props) {
       const lv = rec.current?.live();
       if (lv && level.current) level.current.style.width = Math.max(0, Math.min(100, (lv.level + 60) * 1.8)) + '%';
       const secs = ctx.currentTime - r.began;
-      setState((mode === 'metronome' && p.player.snapshot.countingIn ? 'Count-in · ' : '') + 'recording ' + Math.floor(secs / 60) + ':' + String(Math.floor(secs % 60)).padStart(2, '0'));
+      setState(
+        (mode === 'metronome' && p.player.snapshot.countingIn ? 'Count-in · ' : '') +
+          'recording ' +
+          Math.floor(secs / 60) +
+          ':' +
+          String(Math.floor(secs % 60)).padStart(2, '0'),
+      );
       raf.current = requestAnimationFrame(tick);
     };
     tick();
@@ -168,7 +185,15 @@ export default function RatePanel(p: Props) {
     }
     setBusy(false);
     const wav = take.samples.length ? new Blob([encodeWav(take.samples, take.sr)], { type: 'audio/wav' }) : null;
-    setShown({ res, run: r, wav, url: wav ? URL.createObjectURL(wav) : null, duration: take.samples.length / (take.sr || 1), saved: false });
+    setShown({
+      res,
+      run: r,
+      wav,
+      take: { samples: take.samples, sr: take.sr },
+      url: wav ? URL.createObjectURL(wav) : null,
+      duration: take.samples.length / (take.sr || 1),
+      saved: false,
+    });
     setName('');
     if (!res.ok) {
       p.onRating(null);
@@ -192,7 +217,9 @@ export default function RatePanel(p: Props) {
     const { res, run: r } = shown;
     setSaving(true);
     try {
-      await saveRecording(shown.wav, {
+      // compressed here (Opus, ~7× smaller upload); a browser without the encoder sends the WAV, compressed on the server
+      const audio = (await encodeOpus(shown.take.samples, shown.take.sr).catch(() => null)) ?? shown.wav;
+      await saveRecording(audio, {
         pieceId: p.pieceId, title: p.title, composer: p.composer, part: p.partName, name: name.trim(), mode: r.mode,
         bpm: r.mode === 'metronome' ? r.bpm : res.metrics.bpm, bars: r.label, barFrom: ms[r.a].number, barTo: ms[r.b].number,
         scores: res.scores, metrics: { expected: res.expected, hit: res.metrics.hit, missed: res.metrics.missed, wrong: res.metrics.wrong, bpm: res.metrics.bpm, timingMean: res.metrics.timingMean ?? null },
@@ -208,7 +235,10 @@ export default function RatePanel(p: Props) {
     }
   }
 
-  const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const when = (t: number) =>
+    new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) +
+    ' ' +
+    new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
   return (
     <section className="card rp" id="ratePanel" aria-labelledby="rpH">
@@ -219,7 +249,9 @@ export default function RatePanel(p: Props) {
         </button>
       </div>
       {!canRecord() ? (
-        <p className="muted small">Recording needs a browser with microphone access on a secure page (https, or this computer).</p>
+        <p className="muted small">
+          Recording needs a browser with microphone access on a secure page (https, or this computer).
+        </p>
       ) : (
         <>
           <div className="row">
@@ -231,7 +263,11 @@ export default function RatePanel(p: Props) {
                 Free take
               </button>
             </div>
-            <button className={'btn ' + (run ? 'primary' : 'rec')} disabled={busy} onClick={() => void (run ? (mode === 'metronome' ? p.player.stop() : finish()) : start())}>
+            <button
+              className={'btn ' + (run ? 'primary' : 'rec')}
+              disabled={busy}
+              onClick={() => void (run ? (mode === 'metronome' ? p.player.stop() : finish()) : start())}
+            >
               {run ? '■ Stop' : '● Start recording'}
             </button>
             <span className="rt-meter">
@@ -241,13 +277,19 @@ export default function RatePanel(p: Props) {
           <p className="small rp-help">
             {mode === 'metronome' ? (
               <>
-                Records <b>{label}</b> at ♩ = {p.bpm} after a bar of count-in, with a click on every beat. Headphones keep the click out of the recording. Recording stops at the end.
-                {!lat.calibrated && <> Tip: calibrate once in the practice room (Record & rate → Calibrate) so timing is measured exactly.</>}
+                Records <b>{label}</b> at ♩ = {p.bpm} after a bar of count-in, with a click on every beat. Headphones
+                keep the click out of the recording. Recording stops at the end.
+                {!lat.calibrated && (
+                  <>
+                    {' '}
+                    Tip: calibrate once in the practice room (Record & rate → Calibrate) so timing is measured exactly.
+                  </>
+                )}
               </>
             ) : (
               <>
-                Play <b>{label}</b> at your own tempo, with rubato if you like, and press Stop when you finish. You’re rated on the notes, your rhythm against your own pulse,
-                and how steady your tempo is.
+                Play <b>{label}</b> at your own tempo, with rubato if you like, and press Stop when you finish. You’re
+                rated on the notes, your rhythm against your own pulse, and how steady your tempo is.
               </>
             )}{' '}
             <span className="muted">Choose the bars with the bar numbers (play from) and the loop.</span>
@@ -262,7 +304,12 @@ export default function RatePanel(p: Props) {
       {shown?.url && (
         <div className="row">
           <audio controls src={shown.url} aria-label="This take" />
-          <a className="btn sm" href={shown.url} download={p.title + ' take.wav'} title="The take exactly as recorded (uncompressed)">
+          <a
+            className="btn sm"
+            href={shown.url}
+            download={p.title + ' take.wav'}
+            title="The take exactly as recorded (uncompressed)"
+          >
             Download WAV (original quality)
           </a>
         </div>
@@ -275,19 +322,27 @@ export default function RatePanel(p: Props) {
             void save();
           }}
         >
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Name this take (optional), e.g. Slow run-through" aria-label="Name for this recording" disabled={shown.saved} />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={120}
+            placeholder="Name this take (optional), e.g. Slow run-through"
+            aria-label="Name for this recording"
+            disabled={shown.saved}
+          />
           <button className="btn primary sm" disabled={saving || shown.saved}>
             {shown.saved ? 'Saved ✓' : saving ? 'Saving…' : 'Save recording'}
           </button>
           <span className="muted small rp-format">
-            Saved as Opus, 96 kbps: sounds the same, about 7× smaller. For the uncompressed original, download the WAV before you leave.
+            Saved as Opus, 96 kbps: sounds the same, about 7× smaller. For the uncompressed original, download the WAV
+            before you leave.
           </span>
         </form>
       )}
       {shown?.res.ok && (
         <p className="muted small">
-          The microphone hears when each note group starts and its main pitch; inner notes of chords aren’t checked one by one. Pieces read from PDFs may have bars marked ⚠ that differ
-          from the printed music.
+          The microphone hears when each note group starts and its main pitch; inner notes of chords aren’t checked one
+          by one. Pieces read from PDFs may have bars marked ⚠ that differ from the printed music.
         </p>
       )}
 
@@ -296,10 +351,21 @@ export default function RatePanel(p: Props) {
           <summary>Your saved recordings of this piece ({saved.data.length})</summary>
           {saved.data.slice(0, 5).map((x) => (
             <div key={x.id} className="rp-rec">
-              <span className={'rp-badge ' + ((x.scores?.overall ?? 0) >= 85 ? 'good' : (x.scores?.overall ?? 0) >= 65 ? 'fair' : 'poor')}>{x.scores?.overall ?? '–'}</span>
+              <span
+                className={
+                  'rp-badge ' +
+                  ((x.scores?.overall ?? 0) >= 85 ? 'good' : (x.scores?.overall ?? 0) >= 65 ? 'fair' : 'poor')
+                }
+              >
+                {x.scores?.overall ?? '–'}
+              </span>
               <span className="rp-nm">
                 {x.name || when(x.created)}
-                <small className="muted">{[x.name && when(x.created), x.mode === 'metronome' ? '♩ = ' + x.bpm : 'free', x.bars].filter(Boolean).join(' · ')}</small>
+                <small className="muted">
+                  {[x.name && when(x.created), x.mode === 'metronome' ? '♩ = ' + x.bpm : 'free', x.bars]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </span>
               <audio controls preload="none" src={recordingAudioUrl(x.id)} />
             </div>
@@ -319,8 +385,13 @@ function PieceResult({ s, onPickBar }: { s: Shown; onPickBar(idx: number): void 
     M = res.metrics,
     metro = s.run.mode === 'metronome';
   const facts = [
-    `${M.hit} of ${res.expected} note groups right` + (M.near ? `, ${M.near} nearly (octave)` : '') + (M.missed ? `, ${M.missed} not heard` : '') + (M.wrong ? `, ${M.wrong} different` : ''),
-    metro ? `timing ${M.timingMean > 0 ? '+' : ''}${M.timingMean} ms on average (± ${M.timingSd})` : `your tempo ♩ ≈ ${M.bpm} (${M.bpmLow}–${M.bpmHigh})`,
+    `${M.hit} of ${res.expected} note groups right` +
+      (M.near ? `, ${M.near} nearly (octave)` : '') +
+      (M.missed ? `, ${M.missed} not heard` : '') +
+      (M.wrong ? `, ${M.wrong} different` : ''),
+    metro
+      ? `timing ${M.timingMean > 0 ? '+' : ''}${M.timingMean} ms on average (± ${M.timingSd})`
+      : `your tempo ♩ ≈ ${M.bpm} (${M.bpmLow}–${M.bpmHigh})`,
   ];
   const subs: [string, number][] = [
     ['Notes', S.notes],
@@ -346,7 +417,9 @@ function PieceResult({ s, onPickBar }: { s: Shown; onPickBar(idx: number): void 
           ))}
         </div>
       </div>
-      <p className="small rp-facts">{[s.run.label, metro ? `with metronome at ♩ = ${s.run.bpm}` : 'free take', ...facts].join(' · ')}</p>
+      <p className="small rp-facts">
+        {[s.run.label, metro ? `with metronome at ♩ = ${s.run.bpm}` : 'free take', ...facts].join(' · ')}
+      </p>
       <div className="rp-strip" role="list" aria-label="Bar by bar">
         {res.bars.map((x) => (
           <button
@@ -354,7 +427,12 @@ function PieceResult({ s, onPickBar }: { s: Shown; onPickBar(idx: number): void 
             role="listitem"
             className={'rate-' + x.level}
             onClick={() => onPickBar(x.idx)}
-            title={`Bar ${x.bar}: ${x.hit}/${x.n} right` + (x.missed ? `, ${x.missed} not heard` : '') + (x.wrong ? `, ${x.wrong} different` : '') + (metro ? `, ${x.devMs > 0 ? '+' : ''}${x.devMs} ms` : x.bpm ? `, ♩ ≈ ${x.bpm}` : '')}
+            title={
+              `Bar ${x.bar}: ${x.hit}/${x.n} right` +
+              (x.missed ? `, ${x.missed} not heard` : '') +
+              (x.wrong ? `, ${x.wrong} different` : '') +
+              (metro ? `, ${x.devMs > 0 ? '+' : ''}${x.devMs} ms` : x.bpm ? `, ♩ ≈ ${x.bpm}` : '')
+            }
           >
             {x.bar}
           </button>

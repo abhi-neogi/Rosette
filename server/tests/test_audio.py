@@ -50,3 +50,17 @@ def test_opus_is_much_smaller_and_sounds_the_same():
 def test_not_a_wav():
     with pytest.raises(AudioError):
         wav_to_opus(b"RIFF....WAVEjunk")
+
+
+def test_a_browser_compressed_take_is_repackaged_not_reencoded():
+    from rosette.services.audio import remux_opus, store_take
+
+    opus, _ = wav_to_opus(plucks(3.0))
+    again, seconds = store_take(opus)  # as if the browser had sent it
+    assert again[:4] == b"\x1aE\xdf\xa3" and seconds == pytest.approx(3.0, abs=0.05)
+    assert abs(len(again) - len(opus)) < 2000  # the same packets, re-packaged (not re-encoded)
+    for bad in (b"\x1a\x45\xdf\xa3 not really webm", b"ID3 an mp3"):
+        with pytest.raises(AudioError):
+            store_take(bad)
+    with pytest.raises(AudioError):
+        remux_opus(b"\x1a\x45\xdf\xa3")

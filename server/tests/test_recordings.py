@@ -72,6 +72,16 @@ def test_audio_can_be_seeked(client):
     assert client.get(f"/api/recordings/{rid}/audio", headers={"Range": f"bytes={len(full)}-"}).status_code == 416
 
 
+def test_browser_compressed_takes_are_accepted(client):
+    from rosette.services.audio import wav_to_opus
+    from test_audio import plucks
+
+    webm, _ = wav_to_opus(plucks(2.0))
+    r = client.post("/api/recordings", files={"file": ("take.webm", webm)}, data={"meta": json.dumps(META)})
+    assert r.status_code == 201 and r.json()["format"] == "opus"
+    assert client.get(f"/api/recordings/{r.json()['id']}/audio").content[:4] == b"\x1aE\xdf\xa3"
+
+
 def test_only_wav_and_valid_ratings(client):
     assert save(client, data=b"ID3 an mp3").status_code == 415
     assert save(client, meta={**META, "scores": {"overall": 400}}).status_code == 422

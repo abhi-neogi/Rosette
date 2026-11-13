@@ -72,3 +72,52 @@ def decode_to_samples(data: bytes) -> tuple[np.ndarray, int]:
         ]
         rate = c.streams.audio[0].rate
     return (np.concatenate(frames) if frames else np.zeros(0, np.float32)), rate
+
+
+WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
+MAX_SECONDS = 15 * 60
+
+
+def remux_opus(data: bytes) -> tuple[bytes, float]:
+    """A WebM file the browser made (Opus from WebCodecs) -> (the same audio, re-packaged by FFmpeg, duration).
+
+    Nothing is re-encoded, so there's no quality loss. Re-packaging checks the upload really is one Opus audio track
+    (nothing else is stored), and gives a file with the index players use to seek."""
+    try:
+        with av.open(io.BytesIO(data)) as src:
+            streams = src.streams
+            if len(streams.audio) != 1 or streams.video or streams.subtitles:
+                raise AudioError("Expected one audio track.")
+            a = streams.audio[0]
+            if a.codec_context.name != "opus" or a.codec_context.channels > 2:
+                raise AudioError("Expected Opus audio.")
+            out = io.BytesIO()
+            last = 0.0
+            with av.open(out, mode="w", format="webm") as dst:
+                o = dst.add_stream_from_template(a)
+                for packet in src.demux(a):
+                    if packet.dts is None:
+                        continue
+                    if packet.pts is not None and packet.time_base:
+                        last = max(last, float((packet.pts + (packet.duration or 0)) * packet.time_base))
+                    if last > MAX_SECONDS:
+                        raise AudioError("The recording is too long.")
+                    packet.stream = o
+                    dst.mux(packet)
+    except AudioError:
+        raise
+    except Exception as e:  # PyAV/FFmpeg: not a file it can read
+        raise AudioError("That isn't a recording Rosette can read.") from e
+    if last <= 0:
+        raise AudioError("The recording is empty.")
+    return out.getvalue(), last
+
+
+def store_take(data: bytes) -> tuple[bytes, float]:
+    """An uploaded take -> Opus in WebM to store, and its duration. WebM/Opus (compressed in the browser) is
+    re-packaged; WAV (browsers without an Opus encoder) is compressed here."""
+    if data[:4] == WEBM_MAGIC:
+        return remux_opus(data)
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return wav_to_opus(data)
+    raise AudioError("Expected a WAV or WebM recording.")

@@ -8,8 +8,9 @@
     POST   /api/recordings/{id}/restore
     GET    /api/recordings/{id}/audio     the audio; supports Range requests, so players can seek
 
-Takes are sent as WAV and stored as Opus at 96 kbps in WebM (practically indistinguishable for a solo guitar, about
-7–8× smaller). Recordings saved before that, and those imported from the original app, stay WAV.
+Takes arrive as Opus in WebM (compressed in the browser) or WAV (compressed here) and are stored as Opus at 96 kbps
+in WebM: practically indistinguishable for a solo guitar, about 7 times smaller. Recordings saved before that, and
+those imported from the original app, stay WAV.
 
 The audio goes to the blob store (a cloud bucket when hosted), never served to anyone but its owner.
 """
@@ -28,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import User, current_user, require
 from ..models import Piece, Recording, now_ms
-from ..services.audio import AudioError, wav_to_opus
+from ..services.audio import AudioError, store_take
 from ..storage import BlobNotFound, BlobStore
 from . import deps
 from .pieces import CamelModel, _read_upload
@@ -157,11 +158,10 @@ async def save_recording(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "The rating sent with the recording isn't valid."
         ) from None
     data = await _read_upload(file, MAX_AUDIO)
-    if not is_wav(data):
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Expected a WAV recording.")
-    # stored as Opus at 96 kbps (about 7–8× smaller; the rating was made from the original in the browser)
+    # stored as Opus at 96 kbps (about 7× smaller; the rating was made from the original in the browser): the browser
+    # usually sends it already compressed (WebM), otherwise WAV, compressed here
     try:
-        opus, seconds = await run_in_threadpool(wav_to_opus, data)
+        opus, seconds = await run_in_threadpool(store_take, data)
     except AudioError as e:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, str(e)) from None
     rid = new_rec_id()

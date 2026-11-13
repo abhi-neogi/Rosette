@@ -30,9 +30,10 @@ const one = (id: string) => `/api/recordings/${encodeURIComponent(id)}`;
 export const recordingAudioUrl = (id: string) => `${BASE}${one(id)}/audio`;
 
 export const listRecordings = (pieceId?: string) => api<Recording[]>('/api/recordings' + (pieceId ? '?piece=' + encodeURIComponent(pieceId) : ''));
-export function saveRecording(wav: Blob, meta: RecordingMeta) {
+/** Save a take: Opus in WebM (compressed in the browser) or WAV. */
+export function saveRecording(audio: Blob, meta: RecordingMeta) {
   const body = new FormData();
-  body.append('file', wav, 'take.wav');
+  body.append('file', audio, audio.type === 'audio/webm' ? 'take.webm' : 'take.wav');
   body.append('meta', JSON.stringify(meta));
   return api<Recording>('/api/recordings', { method: 'POST', body });
 }
