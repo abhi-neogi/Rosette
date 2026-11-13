@@ -1,0 +1,8 @@
+.sheetview { width: 100%; }
+.sv-msg { padding: 24px 8px; }
+.sv-page { background: var(--paper); border-radius: 8px; overflow-x: auto; color: #1d1a16; }
+.sv-inner { position: relative; cursor: pointer; min-height: 120px; }
+.sv-inner svg { display: block; }
+.sv-cursor { position: absolute; width: 3px; background: #b4532a; opacity: 0.8; border-radius: 2px; pointer-events: none; z-index: 2; }
+.sv-loop { position: absolute; background: rgb(180 83 42 / 0.1); border-radius: 4px; pointer-events: none; }
+@media print { .sv-cursor, .sv-loop { display: none; } }

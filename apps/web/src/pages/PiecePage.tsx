@@ -1,35 +1,44 @@
 import {
   EXPRESSION,
   STYLES,
+  TUNINGS,
+  asciiTab,
   barsToCheck,
+  editedXml,
   guitarParts,
   loadMusicXml,
   parseMusicXml,
-  solve,
   type ExpressionName,
+  type OctaveMode,
   type Score,
   type StyleName,
+  type TuningName,
 } from '@rosette/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { getPiece, getScoreFiles, updatePiece, type Piece } from '../api/pieces';
+import { getEdits, getPiece, getScoreFiles, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
 import { Player } from '../audio/player';
-import TabView from '../components/TabView';
-import { useWidth } from '../hooks/useWidth';
+import BarEditorDialog from '../components/BarEditorDialog';
+import NotePopover from '../components/NotePopover';
+import TabView, { type BarAction } from '../components/TabView';
 import { usePref } from '../hooks/usePref';
+import { useTabEditor } from '../hooks/useTabEditor';
+import { useWidth } from '../hooks/useWidth';
 import './PiecePage.css';
 
-/** Read a piece's files into a score: for a PDF, the best version of each bar across its readings. */
-async function loadScore(p: Piece): Promise<Score> {
-  const files = await getScoreFiles(p);
+const SheetView = lazy(() => import('../components/SheetView'));
+
+/** A piece's files read into a score: for a PDF, the best version of each bar across its readings. */
+async function loadScore(p: Piece): Promise<{ score: Score; xml: string; edits: PieceEdits | null }> {
+  const [files, edits] = await Promise.all([getScoreFiles(p), getEdits(p.id).catch(() => null)]);
   const xml = await loadMusicXml(files.score);
   const alternates = await Promise.all(files.readings.map(loadMusicXml));
   const score = parseMusicXml(xml, { repair: p.fromOmr, alternates: alternates.length ? alternates : undefined });
   guitarParts(score);
   if (!score.parts.length) throw new Error('No notes were found in this score.');
-  return score;
+  return { score, xml, edits };
 }
 
 export default function PiecePage() {
@@ -42,11 +51,12 @@ export default function PiecePage() {
     refetchInterval: (q) => (q.state.data?.status === 'reading' ? 2000 : false),
   });
   const ready = piece.data?.status === 'ready';
-  const score = useQuery({
+  const loaded = useQuery({
     queryKey: ['score', id],
     queryFn: () => loadScore(piece.data!),
     enabled: ready,
     staleTime: Infinity,
+    gcTime: 0, // edits live in the score object: always start from the saved state when reopening
     structuralSharing: false, // a Score holds DOM documents: keep it as it is
   });
 
@@ -55,9 +65,18 @@ export default function PiecePage() {
   const p = piece.data;
   if (p.status === 'reading') return <Reading piece={p} />;
   if (p.status === 'failed') return <Problem text={p.error || "This file couldn't be read."} />;
-  if (score.isPending) return <p className="muted">Opening {p.title}…</p>;
-  if (score.isError) return <Problem text={score.error.message} />;
-  return <Workspace piece={p} score={score.data} onRenamed={() => qc.invalidateQueries({ queryKey: ['pieces'] })} />;
+  if (loaded.isPending) return <p className="muted">Opening {p.title}…</p>;
+  if (loaded.isError) return <Problem text={loaded.error.message} />;
+  return (
+    <Workspace
+      key={p.id}
+      piece={p}
+      score={loaded.data.score}
+      xml={loaded.data.xml}
+      edits={loaded.data.edits}
+      onRenamed={() => qc.invalidateQueries({ queryKey: ['pieces'] })}
+    />
+  );
 }
 
 function Reading({ piece }: { piece: Piece }) {
@@ -81,22 +100,52 @@ function Problem({ text }: { text: string }) {
 }
 
 const EXPRESSION_LABELS: Record<ExpressionName, string> = { plain: 'Plain', natural: 'Natural', expressive: 'Expressive' };
+const OCTAVES: Record<OctaveMode, string> = { auto: 'Automatic', written: 'Written an octave up (usual)', sounding: 'As written' };
 
-function Workspace({ piece, score, onRenamed }: { piece: Piece; score: Score; onRenamed(): void }) {
-  const [partIdx, setPartIdx] = useState(0);
-  const [style, setStyle] = usePref<StyleName>('rosette:style', 'balanced');
+interface WorkspaceProps {
+  piece: Piece;
+  score: Score;
+  xml: string;
+  edits: PieceEdits | null;
+  onRenamed(): void;
+}
+
+function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
+  const [defaultStyle] = usePref<StyleName>('rosette:style', 'balanced');
+  const ed = useTabEditor(piece.id, score, edits, defaultStyle);
+  const { settings, session } = ed;
+  const part = session.part;
+  const solution = session.result;
+
   const [expression, setExpression] = usePref<ExpressionName>('rosette:expression', 'natural');
   const [fingers, setFingers] = usePref('rosette:fingers', true);
+  const [playAll, setPlayAll] = usePref('rosette:playAll', true);
+  const [synth, setSynth] = usePref('rosette:synth', false);
+  const [countIn, setCountIn] = usePref('rosette:countIn', true);
+  const [view, setView] = usePref<'tab' | 'sheet'>('rosette:view', 'tab');
   const [bpm, setBpm] = usePref(`rosette:bpm:${piece.id}`, score.tempo?.bpm ?? 80);
   const [fromBar, setFromBar] = useState(0);
-  const [note, setNote] = useState<string | null>(null);
+  const [loopOn, setLoopOn] = useState(false);
+  const [loopTo, setLoopTo] = useState(0);
+  const [selected, setSelected] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
   const [ref, width] = useWidth<HTMLDivElement>();
 
-  const part = score.parts[Math.min(partIdx, score.parts.length - 1)];
-  const solution = useMemo(() => solve(part, { style: STYLES[style] }), [part, style]);
   const player = useMemo(() => new Player(), []);
-  const { state: playState, bar: barNow } = useSyncExternalStore(player.subscribe, player.getSnapshot);
+  const snap = useSyncExternalStore(player.subscribe, player.getSnapshot);
   useEffect(() => () => player.stop(), [player]);
+
+  const say = useCallback((text: string) => text && setToast({ text, n: Date.now() }), []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const ms = part.measures;
+  const loop = loopOn ? { a: fromBar, b: Math.max(fromBar, Math.min(ms.length - 1, loopTo)) } : null;
 
   // the first time a piece opens: record it, and take the title and composer from the score if it has them
   const marked = useRef(false);
@@ -110,40 +159,155 @@ function Workspace({ piece, score, onRenamed }: { piece: Piece; score: Score; on
     updatePiece(piece.id, body).then(onRenamed, () => {});
   }, [piece, score, onRenamed]);
 
-  const play = (bar = fromBar) => {
+  // ---------- playback ----------
+  const request = (bar: number, lp = loop, withCountIn = countIn) => ({
+    parts: playAll ? score.parts : [part],
+    current: part,
+    assign: solution.assign,
+    fromBar: bar,
+    loop: lp,
+    countIn: withCountIn,
+    bpm,
+    expression,
+    capo: settings.capo,
+    synth,
+  });
+  const playFrom = (bar: number) => {
     setFromBar(bar);
-    void player.play({ parts: score.parts, current: part, assign: solution.assign, fromBar: bar, bpm, expression });
+    let lp = loop;
+    if (lp && bar > lp.b) {
+      setLoopTo(bar);
+      lp = { a: bar, b: bar };
+    } else if (lp) lp = { a: bar, b: lp.b };
+    void player.play(request(bar, lp));
   };
-  const toggle = () => (playState === 'idle' ? play() : player.stop());
+  const toggle = () => (snap.state === 'idle' ? playFrom(fromBar) : player.stop());
+  const setLoopEnd = (bar: number) => {
+    const a = Math.min(fromBar, bar);
+    setFromBar(a);
+    setLoopTo(bar);
+    setLoopOn(true);
+    say(`Looping bars ${ms[a].number}${bar > a ? '–' + ms[bar].number : ''}`);
+    if (player.playing) player.restart(Math.max(a, player.currentBar() ?? a), { loop: { a, b: bar } });
+  };
+  const toggleLoop = () => {
+    const on = !loopOn;
+    const to = loopTo > fromBar ? loopTo : Math.min(ms.length - 1, fromBar + 3);
+    setLoopOn(on);
+    setLoopTo(to);
+    if (player.playing) {
+      const lp = on ? { a: fromBar, b: to } : null;
+      const cur = player.currentBar() ?? fromBar;
+      player.restart(lp ? (cur >= lp.a && cur <= lp.b ? cur : lp.a) : cur, { loop: lp });
+    }
+  };
+  // rewind / forward a bar; rewinding more than a beat into a bar goes back to its start first
+  const seek = (delta: number) => {
+    if (player.playing) {
+      const q = player.position();
+      let mi = player.currentBar() ?? fromBar;
+      if (q != null && delta < 0 && q - ms[mi].start > 1) delta += 1;
+      mi = Math.max(0, Math.min(ms.length - 1, mi + delta));
+      if (loop) mi = Math.max(loop.a, Math.min(loop.b, mi));
+      else setFromBar(mi);
+      player.restart(mi);
+      return;
+    }
+    const mi = Math.max(0, Math.min(ms.length - 1, fromBar + delta));
+    if (loop) setLoopTo(Math.max(mi, Math.min(ms.length - 1, loop.b + (mi - fromBar))));
+    setFromBar(mi);
+  };
 
-  // Space plays and stops (except while typing)
-  const toggleRef = useRef(toggle);
-  toggleRef.current = toggle;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.code !== 'Space' || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(t.tagName) || t.isContentEditable) return;
+  // anything that changes the fingering stops playback (it would play the old one)
+  const edit = <T,>(fn: Parameters<typeof ed.act<T>>[0]): T => {
+    player.stop();
+    return ed.act(fn);
+  };
+  const change = (c: Parameters<typeof ed.set>[0]) => {
+    player.stop();
+    setSelected(null);
+    ed.set(c);
+  };
+
+  const onBar = (action: BarAction, bar: number) => {
+    setSelected(null);
+    if (action === 'play') playFrom(bar);
+    else if (action === 'loopTo') setLoopEnd(bar);
+    else if (action === 'variant') say(edit((s) => s.nextBarVariant(bar)));
+    else if (action === 'reset') edit((s) => s.resetBar(bar));
+    else if (action === 'edit' || action === 'check') {
+      player.stop();
+      setEditing(bar);
+    }
+  };
+
+  // keyboard: Space play/stop, L loop, V view, ← → a bar back/forward, - + tempo
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || editing != null || selected) return;
+    const t = e.target as HTMLElement;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable) return;
+    const onButton = t.tagName === 'BUTTON' || t.getAttribute('role') === 'button';
+    if (e.code === 'Space') {
+      if (onButton) return;
       e.preventDefault();
-      toggleRef.current();
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
+      toggle();
+    } else if (e.key === 'l' || e.key === 'L') toggleLoop();
+    else if (e.key === 'v' || e.key === 'V') setView(view === 'tab' ? 'sheet' : 'tab');
+    else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seek(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seek(1);
+    }
+    else if (e.key === '-' || e.key === '_') setBpm(Math.max(20, bpm - 5));
+    else if (e.key === '=' || e.key === '+') setBpm(Math.min(300, bpm + 5));
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keys.current(e);
+    addEventListener('keydown', h);
+    return () => removeEventListener('keydown', h);
   }, []);
 
-  const changeStyle = (s: StyleName) => {
-    player.stop();
-    setStyle(s);
+  const downloadTab = () => {
+    const title = piece.title;
+    const head =
+      `${title} — ${part.display}\nStyle: ${STYLES[settings.style].label}, version ${session.vIdx + 1}. ` +
+      `Tuning: ${TUNINGS[settings.tuning].label}${settings.capo ? ', capo ' + settings.capo : ''}`;
+    const blob = new Blob([asciiTab(part, solution, settings.tuning, head)], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${title} - ${part.display}`.replace(/[^\w\- ]+/g, '') + '.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+
+  // for the sheet view: the score with the user's pitch fixes and added notes written in
+  const sheetXml = useMemo(() => (view === 'sheet' ? editedXml(score, xml) : ''), [view, score, xml, ed.rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onsets = useMemo(
+    () => new Set(part.notes.filter((n) => !n.deleted && !n.grace).flatMap((n) => n.segs.map((g) => g.start.toFixed(3)))),
+    [part, ed.rev], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const customBars = useMemo(() => session.customBars(), [session, ed.rev]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const st = solution.stats;
   const check = barsToCheck(part);
   const title = piece.title !== piece.originalName.replace(/\.[^.]+$/, '') ? piece.title : score.title || piece.title;
-  const playingBar = barNow != null ? part.measures[barNow]?.number : null;
+  const where =
+    snap.state === 'loading'
+      ? 'Loading…'
+      : snap.countingIn
+        ? 'Count-in'
+        : snap.bar != null
+          ? `Bar ${ms[snap.bar]?.number}${loop ? ' ⟲' : ''}`
+          : `From bar ${ms[fromBar]?.number ?? 1}`;
 
   return (
     <div className="workspace">
       <header className="piece-head">
         <div className="eyebrow">
-          {score.parts.length === 1 ? '1 guitar part' : `${score.parts.length} guitar parts`} · {part.measures.length} bars
+          {score.parts.length === 1 ? '1 guitar part' : `${score.parts.length} guitar parts`} · {ms.length} bars
           {score.tempo && ` · ♩ = ${score.tempo.bpm}`}
         </div>
         <h1>{title}</h1>
@@ -155,70 +319,278 @@ function Workspace({ piece, score, onRenamed }: { piece: Piece; score: Score; on
       </header>
 
       <section className="controls card">
-        {score.parts.length > 1 && (
-          <div className="seg" role="group" aria-label="Part">
-            {score.parts.map((pt, i) => (
-              <button key={pt.id} aria-pressed={i === partIdx} onClick={() => (player.stop(), setPartIdx(i))}>
-                {pt.display}
-              </button>
-            ))}
+        <div className="row">
+          <div className="seg" role="group" aria-label="View">
+            <button aria-pressed={view === 'tab'} onClick={() => setView('tab')}>
+              Tab
+            </button>
+            <button aria-pressed={view === 'sheet'} onClick={() => setView('sheet')}>
+              Sheet music
+            </button>
           </div>
-        )}
+          {score.parts.length > 1 && (
+            <div className="seg" role="group" aria-label="Part">
+              {score.parts.map((pt, i) => (
+                <button key={pt.id} aria-pressed={i === settings.part} onClick={() => change({ part: i })}>
+                  {pt.display}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="seg" role="group" aria-label="Fingering style">
           {(Object.keys(STYLES) as StyleName[]).map((k) => (
-            <button key={k} aria-pressed={k === style} onClick={() => changeStyle(k)}>
+            <button key={k} aria-pressed={k === settings.style} onClick={() => change({ style: k })}>
               {STYLES[k].label}
             </button>
           ))}
         </div>
-        <p className="muted small hint">{STYLES[style].hint}</p>
+        <p className="muted small hint">
+          {STYLES[settings.style].hint}
+          {settings.capo ? ` Capo on fret ${settings.capo}: fret numbers are counted from the capo.` : ''}
+        </p>
+
+        <div className="row edit-row">
+          <div className="versions" role="group" aria-label="Versions">
+            <button className="btn sm" aria-label="Previous version" disabled={session.vIdx <= 0} onClick={() => edit((s) => s.goVersion(s.vIdx - 1))}>
+              ‹
+            </button>
+            <span className="small">
+              Version {session.vIdx + 1} of {session.versions.length}
+            </span>
+            <button
+              className="btn sm"
+              aria-label="Next version"
+              disabled={session.vIdx >= session.versions.length - 1}
+              onClick={() => edit((s) => s.goVersion(s.vIdx + 1))}
+            >
+              ›
+            </button>
+          </div>
+          <button className="btn sm" onClick={() => say(edit((s) => s.anotherVersion()) ?? 'No other good fingering found. Try a different style.')}>
+            Try another version
+          </button>
+          <div className="seg scope" role="group" aria-label="Bar changes affect">
+            <button aria-pressed={settings.follow === 0} onClick={() => change({ follow: 0 })} title="↻ and string choices change that bar only">
+              This bar
+            </button>
+            <button
+              aria-pressed={settings.follow > 0}
+              onClick={() => change({ follow: settings.follow || 4 })}
+              title="The following bars are re-fitted around a change"
+            >
+              + next bars
+            </button>
+          </div>
+          {settings.follow > 0 && (
+            <label className="small follow">
+              <input
+                type="number"
+                min={1}
+                max={64}
+                value={settings.follow}
+                aria-label="How many following bars to re-fit"
+                onChange={(e) => change({ follow: Math.max(1, Math.min(64, +e.target.value || 1)) })}
+              />{' '}
+              bars re-fit
+            </label>
+          )}
+          <button className="btn sm" disabled={!session.undoStack.length} onClick={() => edit((s) => s.undo())}>
+            Undo
+          </button>
+          <button className="btn sm" disabled={!session.locks.size && !session.pins.size} onClick={() => edit((s) => s.clearChoices())}>
+            Clear my choices
+          </button>
+          <button className="btn sm" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+            ⚙ Settings
+          </button>
+        </div>
+
+        {showSettings && (
+          <div className="settings">
+            <label>
+              Tuning
+              <select value={settings.tuning} onChange={(e) => change({ tuning: e.target.value as TuningName })}>
+                {(Object.keys(TUNINGS) as TuningName[]).map((k) => (
+                  <option key={k} value={k}>
+                    {TUNINGS[k].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Capo
+              <select value={settings.capo} onChange={(e) => change({ capo: +e.target.value })}>
+                {Array.from({ length: 10 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {i ? `Fret ${i}` : 'None'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Highest fret
+              <select value={settings.maxFret} onChange={(e) => change({ maxFret: +e.target.value })}>
+                {[12, 15, 17, 19, 22].map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+            <label title="Guitar music is written an octave higher than it sounds">
+              Octave
+              <select value={settings.octave} onChange={(e) => change({ octave: e.target.value as OctaveMode })}>
+                {(Object.keys(OCTAVES) as OctaveMode[]).map((k) => (
+                  <option key={k} value={k}>
+                    {OCTAVES[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={settings.sustain} onChange={(e) => change({ sustain: e.target.checked })} /> Keep held notes ringing
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={fingers} onChange={(e) => setFingers(e.target.checked)} /> Left-hand finger numbers
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={playAll} onChange={(e) => setPlayAll(e.target.checked)} /> Play all parts
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={countIn} onChange={(e) => setCountIn(e.target.checked)} /> Count-in
+            </label>
+            <label>
+              Sound
+              <select value={synth ? 'synth' : 'guitar'} onChange={(e) => setSynth(e.target.value === 'synth')}>
+                <option value="guitar">Recorded guitar</option>
+                <option value="synth">Simple synth</option>
+              </select>
+            </label>
+            <div className="row">
+              <button className="btn sm" onClick={downloadTab}>
+                Download text tab
+              </button>
+              <button className="btn sm" onClick={() => print()}>
+                Print
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="stats small">
           <Stat n={st.shifts} label="position shifts" />
           <Stat n={st.maxFret} label="highest fret" />
           <Stat n={st.stretches} label={st.stretches === 1 ? 'wide stretch' : 'wide stretches'} />
           <Stat n={st.barres} label={st.barres === 1 ? 'barre' : 'barres'} />
           <Stat n={st.open} label="open-string notes" />
+          {session.locks.size > 0 && <Stat n={session.locks.size} label="notes set by you" accent />}
           {check > 0 && <Stat n={check} label="bars to check (⚠)" bad />}
           {score.barsFromOthers > 0 && <Stat n={score.barsFromOthers} label="bars from a second reading" />}
           {solution.unplayable.size > 0 && <Stat n={solution.unplayable.size} label="notes out of range" bad />}
+          <span className={'saved ' + ed.saving} aria-live="polite">
+            {ed.saving === 'pending' ? 'Saving…' : ed.saving === 'error' ? 'Not saved: check the connection' : 'Saved'}
+          </span>
         </div>
-        <label className="check small">
-          <input type="checkbox" checked={fingers} onChange={(e) => setFingers(e.target.checked)} /> Left-hand finger numbers
-        </label>
       </section>
 
-      {note && (
-        <div className="note-banner card" role="status">
-          <span>{note}</span>
-          <button className="btn sm" onClick={() => setNote(null)}>
-            OK
-          </button>
-        </div>
-      )}
-
       <div ref={ref} className="tab-host">
-        {width > 0 && (
+        {width > 0 && view === 'tab' && (
           <TabView
             part={part}
             solution={solution}
             width={width}
             showFingers={fingers}
             player={player}
-            onPlayFrom={(bar) => play(bar)}
-            onCheckBar={(bar) => setNote(`Bar ${part.measures[bar].number}: ${part.measures[bar].suspect}`)}
+            customBars={customBars}
+            loop={loop}
+            selected={selected?.id ?? null}
+            onBar={onBar}
+            onNote={(id, el) => setSelected({ id, rect: el.getBoundingClientRect() })}
           />
         )}
+        {width > 0 && view === 'sheet' && (
+          <Suspense fallback={<p className="muted">Loading the sheet music view…</p>}>
+            <SheetView
+              xml={sheetXml}
+              partId={part.id}
+              measures={ms}
+              onsets={onsets}
+              width={width}
+              player={player}
+              loop={loop}
+              onBar={(bar, shift) => (shift ? setLoopEnd(bar) : playFrom(bar))}
+            />
+          </Suspense>
+        )}
       </div>
+
+      {selected && (
+        <NotePopover
+          session={session}
+          noteId={selected.id}
+          anchor={selected.rect}
+          tuning={settings.tuning}
+          capo={settings.capo}
+          maxFret={settings.maxFret}
+          onString={(s) => {
+            say(edit((x) => x.chooseString(selected.id, s)));
+            setSelected(null);
+          }}
+          onUnlock={() => (edit((x) => x.unlock(selected.id)), setSelected(null))}
+          onPitch={(d) => edit((x) => x.editPitch(selected.id, d))}
+          onDelete={() => (edit((x) => x.deleteNote(selected.id)), setSelected(null))}
+          onClose={() => setSelected(null)}
+        />
+      )}
+
+      {editing != null && (
+        <BarEditorDialog
+          session={session}
+          bar={editing}
+          settings={settings}
+          onChanged={() => edit(() => undefined)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status" key={toast.n}>
+          {toast.text}
+        </div>
+      )}
 
       {/* the player: fixed at the bottom, within thumb reach on a phone */}
       <div className="playerbar" role="region" aria-label="Playback">
         <div className="wrap playerbar-in">
-          <button className="btn primary play" onClick={toggle} aria-label={playState === 'idle' ? 'Play' : 'Stop'}>
-            {playState === 'idle' ? '▶' : playState === 'loading' ? '…' : '■'}
+          <button className="btn sm seekb" aria-label="Back a bar" onClick={() => seek(-1)}>
+            ⏪
           </button>
-          <span className="where small">
-            {playState === 'playing' && playingBar != null ? `Bar ${playingBar}` : `From bar ${part.measures[fromBar]?.number ?? 1}`}
-          </span>
+          <button className="btn primary play" onClick={toggle} aria-label={snap.state === 'idle' ? 'Play' : 'Stop'}>
+            {snap.state === 'idle' ? '▶' : snap.state === 'loading' ? '…' : '■'}
+          </button>
+          <button className="btn sm seekb" aria-label="Forward a bar" onClick={() => seek(1)}>
+            ⏩
+          </button>
+          <span className="where small">{where}</span>
+          <button className={'btn sm loopb' + (loopOn ? ' on' : '')} aria-pressed={loopOn} onClick={toggleLoop} title="Loop (L)">
+            ⟲
+          </button>
+          {loopOn && (
+            <label className="loopto small">
+              to bar
+              <input
+                type="number"
+                min={1}
+                max={ms.length}
+                value={loopTo + 1}
+                aria-label="Loop up to bar"
+                onChange={(e) => {
+                  const b = Math.max(fromBar, Math.min(ms.length - 1, (+e.target.value || 1) - 1));
+                  setLoopTo(b);
+                  if (player.playing) player.restart(Math.max(fromBar, Math.min(b, player.currentBar() ?? fromBar)), { loop: { a: fromBar, b } });
+                }}
+              />
+            </label>
+          )}
           <label className="tempo">
             <span className="small muted">♩ =</span>
             <input
@@ -230,16 +602,8 @@ function Workspace({ piece, score, onRenamed }: { piece: Piece; score: Score; on
               onChange={(e) => setBpm(Math.max(20, Math.min(300, +e.target.value || 80)))}
             />
           </label>
-          <input
-            className="tempo-slider"
-            type="range"
-            min={20}
-            max={240}
-            value={bpm}
-            aria-label="Tempo"
-            onChange={(e) => setBpm(+e.target.value)}
-          />
-          <select value={expression} aria-label="Expression" onChange={(e) => setExpression(e.target.value as ExpressionName)}>
+          <input className="tempo-slider" type="range" min={20} max={240} value={bpm} aria-label="Tempo" onChange={(e) => setBpm(+e.target.value)} />
+          <select className="expr" value={expression} aria-label="Expression" onChange={(e) => setExpression(e.target.value as ExpressionName)}>
             {(Object.keys(EXPRESSION) as ExpressionName[]).map((k) => (
               <option key={k} value={k}>
                 {EXPRESSION_LABELS[k]}
@@ -252,9 +616,9 @@ function Workspace({ piece, score, onRenamed }: { piece: Piece; score: Score; on
   );
 }
 
-function Stat({ n, label, bad }: { n: number; label: string; bad?: boolean }) {
+function Stat({ n, label, bad, accent }: { n: number; label: string; bad?: boolean; accent?: boolean }) {
   return (
-    <span className={'stat' + (bad ? ' bad' : '')}>
+    <span className={'stat' + (bad ? ' bad' : '') + (accent ? ' accent' : '')}>
       <b>{n}</b> {label}
     </span>
   );

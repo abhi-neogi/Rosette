@@ -9,5 +9,7 @@ export default defineConfig({
     host: true, // reachable from a phone on the same Wi-Fi, for testing on a real device
     proxy: { '/api': 'http://127.0.0.1:8787' },
   },
+  // OpenSheetMusicDisplay (~1.2 MB) is its own chunk, loaded only when the sheet music view opens
+  build: { chunkSizeWarningLimit: 1300 },
   test: { environment: 'jsdom', globals: true },
 });

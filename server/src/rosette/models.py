@@ -41,5 +41,10 @@ class Piece(Base):
     created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
     updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
     opened_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # the user's fingering choices per part (locks, pins, pitch fixes, added notes) and when they were saved
+    choices: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    choices_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # how the piece is set up: style, tuning, capo, highest fret, octave, part shown...
+    settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (Index("ix_pieces_user_created", "user_id", "created_at"),)

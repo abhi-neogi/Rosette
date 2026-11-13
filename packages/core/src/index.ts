@@ -10,3 +10,7 @@ export { guitarParts, barsToCheck } from './musicxml/parts';
 export * from './fingering/engine';
 export * from './tab/layout';
 export * from './playback/expression';
+export { editedXml } from './musicxml/edit';
+export { asciiTab } from './tab/ascii';
+export * from './editing/session';
+export * from './editing/barEditor';

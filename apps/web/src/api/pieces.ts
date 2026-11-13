@@ -43,3 +43,18 @@ export async function getScoreFiles(p: Piece): Promise<{ score: ArrayBuffer; rea
 }
 
 export { ApiError };
+
+export interface PieceEdits {
+  choices: unknown[] | null;
+  choicesAt: number | null;
+  settings: Record<string, unknown> | null;
+}
+export const getEdits = (id: string) => api<PieceEdits>(`/api/pieces/${encodeURIComponent(id)}/edits`);
+/** keepalive: the save still goes through if the page is closing */
+export const saveEdits = (id: string, body: Partial<PieceEdits>, keepalive = false) =>
+  api<PieceEdits>(`/api/pieces/${encodeURIComponent(id)}/edits`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive,
+  });

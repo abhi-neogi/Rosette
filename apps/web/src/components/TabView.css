@@ -12,11 +12,29 @@
 .tabview .fing { font-size: 8.5px; fill: #b4532a; }
 .tabview .pos { font: italic 600 11px var(--font-display); fill: #6d6458; }
 .tabview .mnum { font-size: 11px; fill: #6d6458; }
-.tabview .barnum, .tabview .warn { cursor: pointer; }
+.tabview .barnum { cursor: pointer; }
 .tabview .barnum:hover .mnum, .tabview .barnum:focus-visible .mnum { fill: #b4532a; font-weight: 600; }
 .tabview .hit { fill: transparent; }
-.tabview .warn text { font-size: 13px; fill: #b3261e; }
+
 .tabview g:focus-visible { outline: 2px solid #b4532a; outline-offset: 1px; }
 .tabview .stem { stroke: #1d1a16; stroke-width: 1; }
 .tabview .beam, .tabview .dot { fill: #1d1a16; }
 .tabview .cursor { stroke: #b4532a; stroke-width: 2; opacity: 0.8; }
+.tabview .loopbg { fill: rgb(180 83 42 / 0.1); }
+.tabview .barnum.custom .mnum { fill: #b4532a; font-weight: 600; }
+.tabview .bar-act { cursor: pointer; }
+.tabview .bar-act rect { fill: transparent; stroke: #d8cebf; }
+.tabview .bar-act text { font: 13px var(--font-body); fill: #6d6458; text-anchor: middle; }
+.tabview .bar-act:hover rect, .tabview .bar-act:focus-visible rect { fill: #f6e3d6; stroke: #b4532a; }
+.tabview .bar-act.reset text { fill: #b4532a; }
+.tabview .bar-act.warn text { fill: #b3261e; }
+.tabview .note { cursor: pointer; }
+.tabview .note:hover .fbg, .tabview .note:focus-visible .fbg { fill: #f6e3d6; }
+.tabview .note.sel .fbg { fill: #b4532a; }
+.tabview .note.sel .fret { fill: #fff6e9; }
+.tabview .note.edited .fret { fill: #2457a6; }
+.tabview .note.added .fret { fill: #2e7d4f; }
+@media print {
+  .tabview .bar-act, .tabview .cursor, .tabview .loopbg { display: none; }
+  .tabview .sys { break-inside: avoid; }
+}

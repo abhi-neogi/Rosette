@@ -10,7 +10,7 @@ const EPS = 1e-6;
 
 /** The notes the engine needs (a parsed Note has all of these). */
 export type EngineNote = Pick<Note, 'id' | 'midi' | 'start' | 'end' | 'measure'> &
-  Partial<Pick<Note, 'deleted' | 'unison' | 'effEnd' | 'grace' | 'segs' | 'flat' | 'edit'>>;
+  Partial<Pick<Note, 'deleted' | 'unison' | 'effEnd' | 'grace' | 'segs' | 'flat' | 'edit' | 'added'>>;
 export interface EnginePart {
   notes: EngineNote[];
 }

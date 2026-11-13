@@ -133,3 +133,25 @@ def test_unfinished_recognition_resumes_after_a_restart(settings):
     app.state.recognizer.reader = fake_reader
     with TestClient(app) as c:
         assert wait_until_done(c, pid)["status"] == "ready"
+
+
+def test_edits_are_saved_with_the_piece_and_the_newest_wins(client):
+    pid = upload(client, "e.xml", XML).json()["id"]
+    assert client.get(f"/api/pieces/{pid}/edits").json() == {"choices": None, "choicesAt": None, "settings": None}
+    choices = [{"locks": [["n1", {"s": 2, "src": "note"}]], "pins": [], "assign": None, "edits": [], "added": []}]
+    body = {"choices": choices, "choicesAt": 2000, "settings": {"style": "easy"}}
+    r = client.put(f"/api/pieces/{pid}/edits", json=body)
+    assert r.status_code == 200 and r.json()["choicesAt"] == 2000
+    # an older save (another device, offline) doesn't replace it; settings alone can still change
+    old = client.put(f"/api/pieces/{pid}/edits", json={"choices": [], "choicesAt": 1000})
+    assert old.json()["choices"] == choices
+    client.put(f"/api/pieces/{pid}/edits", json={"settings": {"style": "warm", "capo": 2}})
+    got = client.get(f"/api/pieces/{pid}/edits").json()
+    assert got["choices"] == choices and got["settings"] == {"style": "warm", "capo": 2}
+
+
+def test_edits_are_private_and_limited_in_size(client):
+    assert client.put("/api/pieces/nope/edits", json={"choices": []}).status_code == 404
+    pid = upload(client, "f.xml", XML).json()["id"]
+    big = {"choices": [{"x": "a" * (3 << 20)}]}
+    assert client.put(f"/api/pieces/{pid}/edits", json=big).status_code == 413

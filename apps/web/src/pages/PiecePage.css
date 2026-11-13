@@ -37,3 +37,40 @@
   border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 1s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.controls .row { gap: 8px 10px; }
+.edit-row { padding-top: 4px; border-top: 1px solid var(--line); }
+.versions { display: inline-flex; align-items: center; gap: 6px; }
+.versions .btn { width: 36px; padding: 0; }
+.follow input { width: 56px; }
+.settings {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px;
+  padding: 12px; background: var(--bg); border-radius: 10px;
+}
+.settings label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.stats .accent, .stats .accent b { color: var(--accent); }
+.saved { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.saved.error { color: var(--bad); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70;
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
+  max-width: calc(100vw - 32px); box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.playerbar .seekb { width: 40px; padding: 0; }
+.playerbar .loopb { width: 40px; padding: 0; font-size: 18px; }
+.playerbar .loopb.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.playerbar .loopto { display: inline-flex; align-items: center; gap: 4px; }
+.playerbar .loopto input { width: 56px; }
+@media (max-width: 640px) {
+  .playerbar-in { flex-wrap: wrap; gap: 6px 8px; padding: 6px 0; }
+  .playerbar .play { width: 48px; height: 48px; }
+  .playerbar .tempo-slider { order: 10; flex-basis: 100%; }
+  .playerbar .expr { display: none; }
+  .workspace { padding-bottom: 130px; }
+  .saved { margin-left: 0; }
+}
+@media print {
+  .topbar, .controls, .playerbar, .toast, .credits, .piece-head p { display: none !important; }
+  body { background: #fff; padding: 0; }
+  .workspace { padding: 0; }
+}

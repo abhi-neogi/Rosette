@@ -10,7 +10,7 @@ GET   /api/pieces/{id}/readings/{n}  another reading of a PDF (the app keeps the
 """
 
 from pathlib import PurePosixPath
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -73,6 +73,23 @@ class PieceUpdate(CamelModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     composer: str | None = Field(None, max_length=200)
     opened: bool | None = Field(None, description="true: record that the piece was just opened")
+
+
+class PieceEdits(CamelModel):
+    """Saved per piece. `choices` is opaque to the server: one entry per part, as the app's editing session
+    writes it (packages/core, SavedPartChoices)."""
+
+    choices: list[Any] | None = None
+    choices_at: int | None = Field(None, description="When the app saved the choices (ms); the newest save wins")
+    settings: dict[str, Any] | None = None
+
+
+MAX_EDITS_BYTES = 2 << 20
+
+
+def _limit_body(request: Request) -> None:
+    if int(request.headers.get("content-length") or 0) > MAX_EDITS_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Too much to save at once.")
 
 
 Db = Annotated[Session, Depends(deps.db)]
@@ -203,3 +220,23 @@ def reading(piece_id: str, n: int, db: Db, blobs: Blobs, me: Me) -> Response:
     if not 0 <= n < len(keys):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such reading")
     return _file(blobs, keys[n])
+
+
+@router.get("/{piece_id}/edits", response_model=PieceEdits)
+def get_edits(piece_id: str, db: Db, me: Me) -> PieceEdits:
+    p = _get(db, me, piece_id)
+    return PieceEdits(choices=p.choices, choices_at=p.choices_at, settings=p.settings)
+
+
+@router.put("/{piece_id}/edits", response_model=PieceEdits, dependencies=[Depends(_limit_body)])
+def save_edits(piece_id: str, body: PieceEdits, db: Db, me: Me) -> PieceEdits:
+    p = _get(db, me, piece_id)
+    if "settings" in body.model_fields_set:
+        p.settings = body.settings
+    if "choices" in body.model_fields_set:
+        newer_here = p.choices_at and body.choices_at and body.choices_at < p.choices_at
+        if not newer_here:  # an older save (say, from a device that was offline) doesn't replace a newer one
+            p.choices = body.choices
+            p.choices_at = body.choices_at or now_ms()
+    db.commit()
+    return PieceEdits(choices=p.choices, choices_at=p.choices_at, settings=p.settings)

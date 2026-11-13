@@ -13,8 +13,12 @@ It runs in the browser on a computer or phone. iOS and Android apps will be buil
   marks left out, invented time signatures, short voices) and marks bars that still look doubtful (⚠).
 - **Playable fingering**: a dynamic-programming search picks strings, frets and hand positions for the whole piece,
   in four styles (Balanced, Easiest, Fewest shifts, Warm tone), with left-hand finger numbers and position marks.
-- **Playback**: a sampled nylon-string guitar, with tempo, play from any bar, a following cursor and three levels of
-  expression.
+- **Your own fingering**: try another version of the whole piece, ↻ another fingering for one bar (optionally
+  re-fitting the next bars), tap a note to choose its string, fix misread pitches, add or remove notes in a bar
+  editor, undo. Choices and settings (tuning, capo, highest fret, octave) are saved with the piece.
+- **Sheet music view**: the score as standard notation with a following cursor (OpenSheetMusicDisplay).
+- **Playback**: a sampled nylon-string guitar, with tempo, play from any bar, count-in, looping a range of bars,
+  a following cursor and three levels of expression. Download the tab as text, or print it.
 - Works on a phone: the tab wraps to the screen and the player sits within thumb reach.
 
 ## What's in the repository
