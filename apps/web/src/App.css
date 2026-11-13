@@ -1,7 +1,7 @@
 .topbar { border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 10; }
 .topbar-in { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font: 600 20px var(--font-display); color: var(--ink); text-decoration: none; }
-.page { padding-top: 16px; padding-bottom: 48px; }
+.wrap.page { padding-top: 20px; padding-bottom: 48px; } /* .wrap (loaded later) would otherwise reset these */
 .credits { padding-bottom: 96px; }
 .nav { margin-left: auto; display: flex; gap: 4px; }
 .nav a { padding: 8px 12px; min-height: 40px; display: inline-flex; align-items: center; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 500; }

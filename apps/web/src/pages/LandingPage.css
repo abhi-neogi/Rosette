@@ -1,7 +1,7 @@
 /* The landing page. The hero is always a night-dark band with gold strings, whatever the colour scheme. */
 .landing { --night: #0d0a07; --gold: #c9a35a; --cream: #f3ead8; }
 .landing em { font-style: italic; color: var(--accent); }
-.page:has(> .landing) { max-width: none; padding-left: 0; padding-right: 0; padding-top: 0; }
+.wrap.page:has(> .landing) { max-width: none; padding-left: 0; padding-right: 0; padding-top: 0; }
 .landing .wrap { padding-left: 16px; padding-right: 16px; }
 
 .ld-hero { position: relative; background: radial-gradient(120% 90% at 75% 60%, #1c140c, var(--night) 70%); color: var(--cream); min-height: min(92vh, 760px); display: flex; align-items: flex-start; overflow: hidden; }
