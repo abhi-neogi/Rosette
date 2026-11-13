@@ -1,0 +1,87 @@
+"""Recognition jobs: reading an uploaded PDF or image in the background.
+
+Reading a page takes Audiveris 15-60 seconds, too long to hold an HTTP request open (phones drop slow
+requests, and proxies time out). So an upload returns at once with status "reading"; a worker thread does the
+work and records the result in the database; the app asks for the piece's status until it's "ready".
+
+The queue is in-process, which suits one server. With several servers it would move to a shared queue
+(Redis, a database table or a cloud queue) with separate worker processes; the job itself wouldn't change.
+"""
+
+import logging
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import PurePosixPath
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from ..config import Settings
+from ..models import Piece
+from ..storage import BlobStore
+from .audiveris import Reading, RecognitionError, read_score
+
+log = logging.getLogger("rosette.recognition")
+
+Reader = Callable[[Settings, bytes, str], list[Reading]]
+
+
+class Recognizer:
+    def __init__(
+        self, settings: Settings, sessions: sessionmaker[Session], blobs: BlobStore, reader: Reader | None = None
+    ):
+        self.settings = settings
+        self.sessions = sessions
+        self.blobs = blobs
+        self.reader: Reader = reader or (lambda s, data, ext: read_score(s, data, ext))
+        self.pool = ThreadPoolExecutor(max_workers=max(1, settings.omr_workers), thread_name_prefix="omr")
+        self.stopping = False
+
+    def submit(self, piece_id: str) -> Future:
+        return self.pool.submit(self._run, piece_id)
+
+    def resume_unfinished(self) -> int:
+        """Pieces left "reading" when the server stopped are read again."""
+        with self.sessions() as s:
+            ids = list(s.scalars(select(Piece.id).where(Piece.status == "reading")))
+        for pid in ids:
+            self.submit(pid)
+        return len(ids)
+
+    def shutdown(self) -> None:
+        # a job still running is left "reading" in the database and starts again next time
+        self.stopping = True
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    def _run(self, piece_id: str) -> None:
+        with self.sessions() as s:
+            piece = s.get(Piece, piece_id)
+            if not piece or piece.status != "reading":
+                return
+            data = self.blobs.get(piece.original_key)
+            ext = PurePosixPath(piece.original_name).suffix.lower()
+            folder = piece.original_key.rsplit("/", 1)[0]
+            try:
+                readings = self.reader(self.settings, data, ext)
+                if self.stopping:
+                    return
+                main, others = readings[0], readings[1:]
+                piece.score_key = f"{folder}/score.mxl"
+                self.blobs.put(piece.score_key, main.mxl, "application/vnd.recordare.musicxml")
+                keys = []
+                for r in others:
+                    key = f"{folder}/reading-{r.dpi}.mxl"
+                    self.blobs.put(key, r.mxl, "application/vnd.recordare.musicxml")
+                    keys.append(key)
+                piece.reading_keys = keys
+                piece.movements = main.movements
+                piece.status, piece.error = "ready", None
+                log.info("piece %s read (%d readings)", piece_id, len(readings))
+            except RecognitionError as e:
+                piece.status, piece.error = "failed", str(e)
+            except Exception:
+                if self.stopping:
+                    return
+                log.exception("recognition of piece %s failed", piece_id)
+                piece.status, piece.error = "failed", "Something went wrong while reading this file."
+            s.commit()

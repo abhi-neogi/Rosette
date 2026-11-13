@@ -1,0 +1,205 @@
+"""Pieces: upload sheet music, follow its recognition, download its scores.
+
+POST  /api/pieces                  upload (multipart "file"): MusicXML is ready at once; a PDF or image is
+                                   read in the background (status "reading")
+GET   /api/pieces                  my pieces, recently opened first
+GET   /api/pieces/{id}             one piece (ask again until status is "ready" or "failed")
+PATCH /api/pieces/{id}             change title / composer, or mark it opened
+GET   /api/pieces/{id}/score       the MusicXML to show
+GET   /api/pieces/{id}/readings/{n}  another reading of a PDF (the app keeps the best version of each bar)
+"""
+
+from pathlib import PurePosixPath
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import User, current_user
+from ..config import Settings
+from ..models import Piece, new_id, now_ms
+from ..services.audiveris import IMAGE_EXTS
+from ..storage import BlobNotFound, BlobStore
+from . import deps
+
+router = APIRouter(prefix="/api/pieces", tags=["pieces"])
+
+XML_EXTS = {".mxl", ".musicxml", ".xml"}
+MXL = "application/vnd.recordare.musicxml"
+
+
+class CamelModel(BaseModel):
+    """JSON in camelCase for the TypeScript app; Python attributes stay snake_case."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
+
+
+class PieceOut(CamelModel):
+    id: str
+    title: str
+    composer: str
+    status: str
+    error: str | None
+    original_name: str
+    from_omr: bool
+    movements: int
+    readings: int = Field(description="How many other readings there are (PDFs)")
+    created_at: int
+    opened_at: int | None
+    existing: bool = Field(False, description="The same file was uploaded before; this is that piece")
+
+    @classmethod
+    def of(cls, p: Piece, existing: bool = False) -> "PieceOut":
+        return cls(
+            id=p.id,
+            title=p.title,
+            composer=p.composer,
+            status=p.status,
+            error=p.error,
+            original_name=p.original_name,
+            from_omr=p.from_omr,
+            movements=p.movements,
+            readings=len(p.reading_keys or []),
+            created_at=p.created_at,
+            opened_at=p.opened_at,
+            existing=existing,
+        )
+
+
+class PieceUpdate(CamelModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    composer: str | None = Field(None, max_length=200)
+    opened: bool | None = Field(None, description="true: record that the piece was just opened")
+
+
+Db = Annotated[Session, Depends(deps.db)]
+Blobs = Annotated[BlobStore, Depends(deps.blobs)]
+Me = Annotated[User, Depends(current_user)]
+
+
+def _get(db: Session, me: User, piece_id: str) -> Piece:
+    p = db.get(Piece, piece_id)
+    if not p or p.user_id != me.id:  # someone else's piece looks the same as a missing one
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Piece not found")
+    return p
+
+
+async def _read_upload(file: UploadFile, limit: int) -> bytes:
+    """Read the upload, refusing it as soon as it passes the limit (not after storing it all)."""
+    chunks, size = [], 0
+    while chunk := await file.read(1 << 20):
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"The file is too large (max {limit >> 20} MB).")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("", response_model=PieceOut, status_code=status.HTTP_201_CREATED)
+async def upload(
+    request: Request,
+    file: UploadFile,
+    response: Response,
+    db: Db,
+    blobs: Blobs,
+    me: Me,
+    settings: Annotated[Settings, Depends(deps.settings)],
+) -> PieceOut:
+    name = PurePosixPath((file.filename or "score").replace("\\", "/")).name[:200] or "score"
+    ext = PurePosixPath(name).suffix.lower()
+    if ext not in XML_EXTS | IMAGE_EXTS:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Please choose a PDF, an image (PNG, JPG, TIFF) or a MusicXML file."
+        )
+    data = await _read_upload(file, settings.max_upload_mb << 20)
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file is empty.")
+
+    # the same file again: open the piece already made from it (unless reading it failed)
+    same = db.scalars(
+        select(Piece).where(
+            Piece.user_id == me.id,
+            Piece.original_name == name,
+            Piece.original_size == len(data),
+            Piece.status != "failed",
+        )
+    ).first()
+    if same:
+        response.status_code = status.HTTP_200_OK
+        return PieceOut.of(same, existing=True)
+
+    pid = new_id()
+    folder = f"users/{me.id}/pieces/{pid}"
+    original_key = f"{folder}/original{ext}"
+    blobs.put(original_key, data, file.content_type or "application/octet-stream")
+    from_omr = ext in IMAGE_EXTS
+    piece = Piece(
+        id=pid,
+        user_id=me.id,
+        title=PurePosixPath(name).stem[:200],
+        original_name=name,
+        original_size=len(data),
+        original_key=original_key,
+        score_key=None if from_omr else original_key,
+        reading_keys=[],
+        from_omr=from_omr,
+        status="reading" if from_omr else "ready",
+    )
+    db.add(piece)
+    db.commit()
+    if from_omr:
+        request.app.state.recognizer.submit(pid)
+    return PieceOut.of(piece)
+
+
+@router.get("", response_model=list[PieceOut])
+def list_pieces(db: Db, me: Me) -> list[PieceOut]:
+    rows = db.scalars(select(Piece).where(Piece.user_id == me.id)).all()
+    rows = sorted(rows, key=lambda p: max(p.opened_at or 0, p.created_at), reverse=True)
+    return [PieceOut.of(p) for p in rows]
+
+
+@router.get("/{piece_id}", response_model=PieceOut)
+def get_piece(piece_id: str, db: Db, me: Me) -> PieceOut:
+    return PieceOut.of(_get(db, me, piece_id))
+
+
+@router.patch("/{piece_id}", response_model=PieceOut)
+def update_piece(piece_id: str, body: PieceUpdate, db: Db, me: Me) -> PieceOut:
+    p = _get(db, me, piece_id)
+    if body.title is not None:
+        p.title = body.title.strip() or p.title
+    if body.composer is not None:
+        p.composer = body.composer.strip()
+    if body.opened:
+        p.opened_at = now_ms()
+    db.commit()
+    return PieceOut.of(p)
+
+
+def _file(blobs: BlobStore, key: str | None) -> Response:
+    if not key:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The score isn't ready yet.")
+    try:
+        data = blobs.get(key)
+    except BlobNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "File missing") from None
+    ctype = MXL if key.endswith(".mxl") else "application/xml"
+    # a piece's files never change once written, so the browser may keep them
+    return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@router.get("/{piece_id}/score")
+def score(piece_id: str, db: Db, blobs: Blobs, me: Me) -> Response:
+    return _file(blobs, _get(db, me, piece_id).score_key)
+
+
+@router.get("/{piece_id}/readings/{n}")
+def reading(piece_id: str, n: int, db: Db, blobs: Blobs, me: Me) -> Response:
+    keys = _get(db, me, piece_id).reading_keys or []
+    if not 0 <= n < len(keys):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such reading")
+    return _file(blobs, keys[n])

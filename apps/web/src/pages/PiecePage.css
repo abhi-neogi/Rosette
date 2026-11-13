@@ -1,0 +1,39 @@
+.workspace { padding-bottom: 84px; } /* room for the player bar */
+.piece-head h1 { margin: 2px 0 4px; font-size: 26px; }
+.piece-head p { margin: 0 0 12px; }
+.eyebrow { font: 500 12px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+
+.controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.controls .hint { margin: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
+.stats b { color: var(--ink); font-family: var(--font-mono); }
+.stats .bad, .stats .bad b { color: var(--bad); }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+.note-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; border-color: var(--bad); }
+.tab-host { width: 100%; }
+
+.playerbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -2px 10px rgb(0 0 0 / 0.08);
+}
+.playerbar-in { display: flex; align-items: center; gap: 10px; min-height: 64px; }
+.playerbar .play { width: 52px; height: 52px; padding: 0; font-size: 20px; flex: none; }
+.playerbar .where { min-width: 76px; color: var(--muted); font-family: var(--font-mono); }
+.playerbar .tempo { display: inline-flex; align-items: center; gap: 4px; }
+.playerbar .tempo input { width: 68px; }
+.playerbar .tempo-slider { flex: 1; min-width: 60px; accent-color: var(--accent); }
+@media (max-width: 480px) {
+  .playerbar .where { display: none; }
+  .playerbar select { max-width: 112px; }
+}
+
+.reading { text-align: center; padding: 32px 16px; }
+.spinner {
+  width: 36px; height: 36px; margin: 0 auto 12px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

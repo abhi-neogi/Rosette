@@ -1,0 +1,5 @@
+Nylon-string guitar samples: "Acoustic Guitar (nylon)" from the FluidR3_GM sound font,
+as packaged by Benjamin Gleitzman (https://github.com/gleitz/midi-js-soundfonts),
+released under the Creative Commons Attribution 3.0 license
+(https://creativecommons.org/licenses/by/3.0/us/).
+Files are named by MIDI note number (36 = C2 ... 96 = C7).

@@ -6,6 +6,17 @@ playable fingering and shows it as tab, and plays it back with a real guitar sou
 It runs in the browser on a computer or phone. iOS and Android apps will be built from the same code with
 [Capacitor](https://capacitorjs.com/).
 
+## What it does today
+
+- **Sheet music to tab**: upload a PDF, a photo or a MusicXML file. A PDF is read in the background three times at
+  different resolutions; the app keeps the best version of each bar, repairs common recognition mistakes (triplet
+  marks left out, invented time signatures, short voices) and marks bars that still look doubtful (⚠).
+- **Playable fingering**: a dynamic-programming search picks strings, frets and hand positions for the whole piece,
+  in four styles (Balanced, Easiest, Fewest shifts, Warm tone), with left-hand finger numbers and position marks.
+- **Playback**: a sampled nylon-string guitar, with tempo, play from any bar, a following cursor and three levels of
+  expression.
+- Works on a phone: the tab wraps to the screen and the player sits within thumb reach.
+
 ## What's in the repository
 
 ```

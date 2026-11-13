@@ -1,0 +1,22 @@
+.tabview { display: flex; flex-direction: column; gap: 4px; }
+.tabview .sys { background: var(--paper); border-radius: 8px; color: var(--paper-ink); }
+.tabview svg { display: block; max-width: 100%; height: auto; overflow: visible; font-family: var(--font-mono); }
+.tabview .str { stroke: #8a8073; stroke-width: 0.8; }
+.tabview .bar { stroke: #1d1a16; stroke-width: 1.2; }
+.tabview .bar.end { stroke-width: 1; }
+.tabview .tabclef { font: 600 13px var(--font-body); fill: #6d6458; }
+.tabview .fbg { fill: var(--paper); }
+.tabview .fret { font-size: 12.5px; font-weight: 600; fill: #1d1a16; text-anchor: middle; dominant-baseline: central; }
+.tabview .tie .fret { fill: #8a8073; font-weight: 400; }
+.tabview .bad .fret { fill: var(--bad); }
+.tabview .fing { font-size: 8.5px; fill: #b4532a; }
+.tabview .pos { font: italic 600 11px var(--font-display); fill: #6d6458; }
+.tabview .mnum { font-size: 11px; fill: #6d6458; }
+.tabview .barnum, .tabview .warn { cursor: pointer; }
+.tabview .barnum:hover .mnum, .tabview .barnum:focus-visible .mnum { fill: #b4532a; font-weight: 600; }
+.tabview .hit { fill: transparent; }
+.tabview .warn text { font-size: 13px; fill: #b3261e; }
+.tabview g:focus-visible { outline: 2px solid #b4532a; outline-offset: 1px; }
+.tabview .stem { stroke: #1d1a16; stroke-width: 1; }
+.tabview .beam, .tabview .dot { fill: #1d1a16; }
+.tabview .cursor { stroke: #b4532a; stroke-width: 2; opacity: 0.8; }

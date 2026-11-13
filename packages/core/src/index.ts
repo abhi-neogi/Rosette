@@ -1,2 +1,12 @@
-// @rosette/core: the music logic, shared by the web app and (later) the phone apps.
-export {};
+// @rosette/core: the music logic, shared by the web app and (later) the phone apps. No UI, no network.
+
+export * from './musicxml/types';
+export { loadMusicXml } from './musicxml/zip';
+export { parseMusicXml, applyOctave, type ParseOptions } from './musicxml/parse';
+export { fixImpliedTriplets, fixTimeSignatures } from './musicxml/repairs';
+export { mergeReadings } from './musicxml/merge';
+export { guitarParts, barsToCheck } from './musicxml/parts';
+
+export * from './fingering/engine';
+export * from './tab/layout';
+export * from './playback/expression';
