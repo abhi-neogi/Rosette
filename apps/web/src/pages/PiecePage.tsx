@@ -153,6 +153,16 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
   const [rateOpen, setRateOpen] = useState(false);
   const [perfOpen, setPerfOpen] = useState(false);
   const perf = useRef<PerformancesHandle | null>(null);
+  // the panels open just above the music, and scroll into view (the buttons are on the playback bar at the bottom)
+  const openPanel = (which: 'rate' | 'perf', on: boolean) => {
+    (which === 'rate' ? setRateOpen : setPerfOpen)(on);
+    if (on)
+      setTimeout(() => {
+        const el = document.getElementById(which === 'rate' ? 'ratePanel' : 'perfPanel');
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      }, 60);
+  };
   const [rating, setRating] = useState<Map<number, 'good' | 'fair' | 'poor'> | null>(null);
   const canRate = !!useMe().data?.features.includes('rate_pieces');
   const qc = useQueryClient();
@@ -405,14 +415,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             <button className="btn sm" onClick={() => setLibrary(true)} title="Your pieces (O)">
               ☰ Library
             </button>
-            <button className={'btn sm' + (perfOpen ? ' on' : '')} aria-expanded={perfOpen} onClick={() => setPerfOpen(!perfOpen)} title="YouTube performances, with the tab following along">
-              ▶ Performances{piece.videos?.length ? ` (${piece.videos.length})` : ''}
-            </button>
-            {canRate && (
-              <button className={'btn sm' + (rateOpen ? ' on' : '')} aria-expanded={rateOpen} onClick={() => setRateOpen(!rateOpen)} title="Record yourself playing and get rated against the score">
-                ★ Record & rate
-              </button>
-            )}
+
           </div>
         )}
         <p className="muted small">
@@ -740,6 +743,26 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           </button>
           <button className={'btn sm practiceb' + (snap.practice && snap.state !== 'idle' ? ' on' : '')} onClick={togglePractice} title="Practice (P): play along with a click; the time is logged">
             ● Practice
+          </button>
+          {canRate && (
+            <button
+              className={'btn sm rateb' + (rateOpen ? ' on' : '')}
+              aria-expanded={rateOpen}
+              aria-controls="ratePanel"
+              onClick={() => openPanel('rate', !rateOpen)}
+              title="Record yourself playing and get rated against the score; the bars are coloured on the tab"
+            >
+              ★<span className="pb-label"> Record &amp; rate</span>
+            </button>
+          )}
+          <button
+            className={'btn sm perfb' + (perfOpen ? ' on' : '')}
+            aria-expanded={perfOpen}
+            aria-controls="perfPanel"
+            onClick={() => openPanel('perf', !perfOpen)}
+            title="YouTube performances, with the tab following along"
+          >
+            ▶<span className="pb-label"> Performances{piece.videos?.length ? ` (${piece.videos.length})` : ''}</span>
           </button>
           <span className="where small">{whereFull}</span>
           <button className={'btn sm loopb' + (loopOn ? ' on' : '')} aria-pressed={loopOn} onClick={toggleLoop} title="Loop (L)">

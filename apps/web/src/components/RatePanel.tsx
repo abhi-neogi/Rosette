@@ -211,7 +211,7 @@ export default function RatePanel(p: Props) {
   const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <section className="card rp" aria-labelledby="rpH">
+    <section className="card rp" id="ratePanel" aria-labelledby="rpH">
       <div className="rp-head">
         <h2 id="rpH">★ Record & rate</h2>
         <button className="btn sm" onClick={p.onClose} aria-label="Close Record & rate" disabled={!!run}>
@@ -289,8 +289,8 @@ export default function RatePanel(p: Props) {
       )}
 
       {!!saved.data?.length && (
-        <div className="rp-saved">
-          <h3>Your saved recordings of this piece</h3>
+        <details className="rp-saved">
+          <summary>Your saved recordings of this piece ({saved.data.length})</summary>
           {saved.data.slice(0, 5).map((x) => (
             <div key={x.id} className="rp-rec">
               <span className={'rp-badge ' + ((x.scores?.overall ?? 0) >= 85 ? 'good' : (x.scores?.overall ?? 0) >= 65 ? 'fair' : 'poor')}>{x.scores?.overall ?? '–'}</span>
@@ -304,7 +304,7 @@ export default function RatePanel(p: Props) {
           <Link to={`/recordings?piece=${encodeURIComponent(p.pieceId)}`} className="small">
             {saved.data.length > 1 ? `All ${saved.data.length} recordings of this piece` : 'See it in My recordings'} →
           </Link>
-        </div>
+        </details>
       )}
     </section>
   );

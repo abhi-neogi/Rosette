@@ -2,8 +2,21 @@
 // went: timing, notes and tone scores, what to work on, and every note heard on a timeline.
 // The analysis runs in the browser (packages/core listen); no audio leaves the device.
 
-import { ACCENT, MUTE, NORMAL, analyze, encodeWav, measureLatency, midiName, type Analysis, type AnalyzeOptions, type HeardNote, type Take } from '@rosette/core';
+import {
+  ACCENT,
+  MUTE,
+  NORMAL,
+  analyze,
+  encodeWav,
+  measureLatency,
+  midiName,
+  type Analysis,
+  type AnalyzeOptions,
+  type HeardNote,
+  type Take,
+} from '@rosette/core';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Metronome } from '../audio/metronome';
 import { Recorder, canRecord, getLatency, setLatency } from '../audio/recorder';
@@ -25,12 +38,16 @@ interface Props {
   onTake(t: Take): void;
   /** a take is being recorded (the session timer runs; the speed trainer waits) */
   onRecording(on: boolean): void;
+  /** where a take's results go (next to the music); in place without one */
+  resultHost?: HTMLElement | null;
+  /** inside another card (the metronome's), not a card of its own */
+  embedded?: boolean;
 }
 type Result = { res: Analysis; opts: AnalyzeOptions; url: string; file: string };
 
 const fmt = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
-export default function RecordTake({ M, context, onTake, onRecording }: Props) {
+export default function RecordTake({ M, context, onTake, onRecording, resultHost, embedded }: Props) {
   const [withClick, setWithClick] = usePref('rosette:rec-click', true);
   const [continuous, setContinuous] = usePref('rosette:rec-continuous', true);
   const [active, setActive] = useState(false);
@@ -39,7 +56,14 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [, setLat] = useState(0); // re-render after calibrating
   const rec = useRef<Recorder | null>(null);
-  const run = useRef<{ startedAt: number; firstDownbeat: number | null; bpm: number | null; clicks: number[]; off?: () => void; withClick: boolean } | null>(null);
+  const run = useRef<{
+    startedAt: number;
+    firstDownbeat: number | null;
+    bpm: number | null;
+    clicks: number[];
+    off?: () => void;
+    withClick: boolean;
+  } | null>(null);
   const meter = useRef<HTMLSpanElement>(null);
   const note = useRef<HTMLSpanElement>(null);
   const raf = useRef(0);
@@ -56,6 +80,18 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
     [],
   );
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result]);
+  // a new take's results: bring them into view (next to the music)
+  useEffect(() => {
+    if (!result || !resultHost) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // just enough to show the score, so the music above stays in view
+    requestAnimationFrame(() =>
+      (resultHost.querySelector('.rt-top') ?? resultHost.firstElementChild)?.scrollIntoView({
+        block: 'nearest',
+        behavior: reduce ? 'auto' : 'smooth',
+      }),
+    );
+  }, [result, resultHost]);
 
   async function openMic() {
     const ctx = await M.ensureContext();
@@ -65,7 +101,10 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
       return true;
     } catch (e) {
       setState('');
-      toast('The microphone isn’t available: allow it for this site in the browser, then try again. ' + ((e as Error).message || ''));
+      toast(
+        'The microphone isn’t available: allow it for this site in the browser, then try again. ' +
+          ((e as Error).message || ''),
+      );
       return false;
     }
   }
@@ -73,7 +112,14 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
   async function start() {
     if (busy || !(await openMic())) return;
     const ctx = M.ctx!;
-    const r = { startedAt: ctx.currentTime, firstDownbeat: null as number | null, bpm: null as number | null, clicks: [] as number[], withClick, off: undefined as undefined | (() => void) };
+    const r = {
+      startedAt: ctx.currentTime,
+      firstDownbeat: null as number | null,
+      bpm: null as number | null,
+      clicks: [] as number[],
+      withClick,
+      off: undefined as undefined | (() => void),
+    };
     run.current = r;
     onRec.current(true);
     rec.current!.start();
@@ -91,8 +137,10 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
     setResult(null);
     const loop = () => {
       const lv = rec.current?.live();
-      if (lv && meter.current) meter.current.style.width = Math.max(0, Math.min(100, ((lv.level + 60) / 60) * 100)) + '%';
-      if (note.current) note.current.textContent = lv?.note ? `${lv.note.name} ${lv.note.cents > 0 ? '+' : ''}${lv.note.cents}¢` : '–';
+      if (lv && meter.current)
+        meter.current.style.width = Math.max(0, Math.min(100, ((lv.level + 60) / 60) * 100)) + '%';
+      if (note.current)
+        note.current.textContent = lv?.note ? `${lv.note.name} ${lv.note.cents > 0 ? '+' : ''}${lv.note.cents}¢` : '–';
       const el = ctx.currentTime - r.startedAt;
       const counting = r.firstDownbeat != null && ctx.currentTime < r.firstDownbeat;
       setState(counting ? 'Count-in… start on beat 1' : `Listening · ${fmt(el)} · press Stop when you’re done`);
@@ -124,9 +172,21 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
     await new Promise((res) => setTimeout(res, 30)); // let the page show it before the analysis
     const c = context();
     const lat = getLatency(M.ctx, rec.current);
-    const opts: AnalyzeOptions = { latency: lat.s, kind: c.kind, continuous, rh: c.rh ?? null, bpm: r.bpm, pitchClasses: c.pitchClasses ?? null };
+    const opts: AnalyzeOptions = {
+      latency: lat.s,
+      kind: c.kind,
+      continuous,
+      rh: c.rh ?? null,
+      bpm: r.bpm,
+      pitchClasses: c.pitchClasses ?? null,
+    };
     if (r.withClick && r.firstDownbeat != null && r.bpm) {
-      opts.grid = { first: r.firstDownbeat - data.startTime, beatDur: 60 / r.bpm, positions: M.positions, beats: M.beats };
+      opts.grid = {
+        first: r.firstDownbeat - data.startTime,
+        beatDur: 60 / r.bpm,
+        positions: M.positions,
+        beats: M.beats,
+      };
       opts.clicks = r.clicks.map((t) => t - data.startTime);
     }
     let res: Analysis;
@@ -149,7 +209,12 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
       );
       return;
     }
-    setState(`Heard ${res.metrics.count} notes over ${res.metrics.duration.toFixed(1)} s.` + (!lat.calibrated && r.withClick ? ' The timing offset is an estimate: calibrate once for exact rushing and dragging numbers.' : ''));
+    setState(
+      `Heard ${res.metrics.count} notes over ${res.metrics.duration.toFixed(1)} s.` +
+        (!lat.calibrated && r.withClick
+          ? ' The timing offset is an estimate: calibrate once for exact rushing and dragging numbers.'
+          : ''),
+    );
     onTake({
       t: Date.now(), bpm: r.bpm, score: res.scores.overall, timing: res.scores.timing, notes: res.scores.notes, tone: res.scores.tone,
       count: res.metrics.count, rh: opts.rh ?? null, withClick: !!opts.grid,
@@ -195,32 +260,58 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
     }
     setLatency(r.latency);
     setLat(r.latency);
-    setState(`Calibrated: sound takes ${Math.round(r.latency * 1000)} ms to go out and come back. Timing results now account for it.`);
+    setState(
+      `Calibrated: sound takes ${Math.round(r.latency * 1000)} ms to go out and come back. Timing results now account for it.`,
+    );
   }
 
   if (!canRecord())
     return (
       <section className="card rectake" aria-labelledby="recH">
         <h2 id="recH">Record & rate</h2>
-        <p className="muted small">Recording needs a browser with microphone access on a secure page (https, or this computer).</p>
+        <p className="muted small">
+          Recording needs a browser with microphone access on a secure page (https, or this computer).
+        </p>
       </section>
     );
 
   return (
-    <section className="card rectake" aria-labelledby="recH">
+    <section className={embedded ? 'rectake embedded' : 'card rectake'} aria-labelledby="recH">
       <h2 id="recH">Record & rate</h2>
-      <p className="muted small">
-        Play the exercise into the microphone and get scores for timing, notes and tone, with what to work on. Everything is worked out in this browser.
-      </p>
+      {!embedded && (
+        <p className="muted small">
+          Play the exercise into the microphone and get scores for timing, notes and tone, with what to work on.
+          Everything is worked out in this browser.
+        </p>
+      )}
       <div className="row">
-        <button className={'btn ' + (active ? 'primary' : 'rec')} disabled={busy} onClick={() => void (active ? stop() : start())}>
+        <button
+          className={'btn ' + (active ? 'primary' : 'rec')}
+          disabled={busy}
+          onClick={() => void (active ? stop() : start())}
+        >
           {active ? '■ Stop & rate' : '● Record a take'}
         </button>
         <label className="check small">
-          <input type="checkbox" checked={withClick} disabled={active} onChange={(e) => setWithClick(e.target.checked)} /> With the click
+          <input
+            type="checkbox"
+            checked={withClick}
+            disabled={active}
+            onChange={(e) => setWithClick(e.target.checked)}
+          />{' '}
+          With the click
         </label>
-        <label className="check small" title="A note on every slot of the rhythm (scales): gaps and doubled notes count">
-          <input type="checkbox" checked={continuous} disabled={active} onChange={(e) => setContinuous(e.target.checked)} /> Even stream
+        <label
+          className="check small"
+          title="A note on every slot of the rhythm (scales): gaps and doubled notes count"
+        >
+          <input
+            type="checkbox"
+            checked={continuous}
+            disabled={active}
+            onChange={(e) => setContinuous(e.target.checked)}
+          />{' '}
+          Even stream
         </label>
       </div>
       <div className="rt-live" aria-hidden={!active}>
@@ -237,14 +328,29 @@ export default function RecordTake({ M, context, onTake, onRecording }: Props) {
       <p className="muted small">
         Timing offset: <span className="mono">{Math.round(latency.s * 1000)} ms</span>
         {latency.calibrated ? '' : ' (estimate)'}{' '}
-        <button className="btn sm" disabled={busy || active} onClick={() => void calibrate()} title="Plays a few clicks and listens for them">
+        <button
+          className="btn sm"
+          disabled={busy || active}
+          onClick={() => void calibrate()}
+          title="Plays a few clicks and listens for them"
+        >
           Calibrate
         </button>
       </p>
-      {result?.res.ok && <TakeResult r={result} />}
-      {result && !result.res.ok && (
+      {result && (resultHost ? createPortal(<ResultCard r={result} />, resultHost) : <ResultCard r={result} />)}
+    </section>
+  );
+}
+
+function ResultCard({ r }: { r: Result }) {
+  return (
+    <section className="card rectake-result" aria-labelledby="takeH">
+      <h2 id="takeH">Last take</h2>
+      {r.res.ok ? (
+        <TakeResult r={r} />
+      ) : (
         <p>
-          <audio controls src={result.url} />
+          <audio controls src={r.url} />
         </p>
       )}
     </section>
@@ -348,9 +454,14 @@ function Timeline({ res, opts }: { res: Extract<Analysis, { ok: true }>; opts: A
     }
   }
   const describe = (n: HeardNote) => {
-    const parts = [n.midi != null ? midiName(n.midi) + (n.cents ? ` (${n.cents > 0 ? '+' : ''}${n.cents}¢)` : '') : 'unclear note'];
+    const parts = [
+      n.midi != null ? midiName(n.midi) + (n.cents ? ` (${n.cents > 0 ? '+' : ''}${n.cents}¢)` : '') : 'unclear note',
+    ];
     if (n.bar) parts.push(`bar ${n.bar}, beat ${n.beatInBar}`);
-    if (n.dev != null) parts.push(Math.abs(n.dev) <= tol ? 'on time' : `${Math.abs(Math.round(n.dev * 1000))} ms ${n.dev < 0 ? 'early' : 'late'}`);
+    if (n.dev != null)
+      parts.push(
+        Math.abs(n.dev) <= tol ? 'on time' : `${Math.abs(Math.round(n.dev * 1000))} ms ${n.dev < 0 ? 'early' : 'late'}`,
+      );
     parts.push(`${n.level.toFixed(0)} dB`);
     if (n.wrong) parts.push('not in the key');
     if (n.skip) parts.push('skipped a step');
@@ -360,7 +471,12 @@ function Timeline({ res, opts }: { res: Extract<Analysis, { ok: true }>; opts: A
   return (
     <div className="timeline">
       <div className="tl-scroll">
-        <svg width={W} height={H} role="img" aria-label={`Timeline of ${notes.length} notes. Dots show pitch and timing; bars below show loudness.`}>
+        <svg
+          width={W}
+          height={H}
+          role="img"
+          aria-label={`Timeline of ${notes.length} notes. Dots show pitch and timing; bars below show loudness.`}
+        >
           {grid}
           {notes.map((n, i) => {
             const cx = x(n.t);

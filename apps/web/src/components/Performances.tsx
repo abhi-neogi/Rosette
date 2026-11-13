@@ -196,7 +196,7 @@ export default function Performances({ piece, title, measures: ms, fromBar, play
   const n = cur?.taps.length ?? 0;
 
   return (
-    <section className="card perf" aria-labelledby="perfH">
+    <section className="card perf" id="perfPanel" aria-labelledby="perfH">
       <div className="perf-head">
         <h2 id="perfH">▶ Performances</h2>
         <button className="btn sm" onClick={onClose} aria-label="Close Performances">

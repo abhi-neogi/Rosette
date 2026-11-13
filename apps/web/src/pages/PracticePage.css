@@ -1,8 +1,29 @@
 .practice header h1 { margin: 2px 0 4px; font-size: 28px; }
 .practice header p { margin: 0 0 16px; }
-.pr-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 900px) { .pr-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
-.pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* Two columns, as in the original app: what you're practising, the metronome and Record & rate on the left; the
+   music and the last take on the right; the session underneath. On a phone, one column in practising order. */
+.pr-grid { display: flex; flex-direction: column; gap: 16px; }
+.pr-col { display: contents; }
+.o-ex { order: 1; } .o-gen { order: 2; } .o-music { order: 3; } .o-metro { order: 4; } .o-res { order: 5; }
+.o-res:empty, .o-music:empty { display: none; }
+@media (min-width: 1000px) {
+  .pr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+  .pr-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .pr-col > * { order: 0; }
+  /* the music stays beside the controls while the left column scrolls */
+  .pr-col:last-child { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); }
+}
+.o-res { display: flex; flex-direction: column; gap: 16px; }
+.o-music .bookviewer { margin-top: 0; }
+.gen-sheet-card:empty { min-height: 200px; }
+.pr-nomusic p { margin: 0; }
+.pr-nomusic a { color: var(--accent); }
+.o-ses { margin-top: 16px; }
+@media (min-width: 1000px) {
+  .o-ses { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 28px; align-items: start; }
+  .o-ses > h2, .o-ses > .ses-top, .o-ses > textarea, .o-ses > .row, .o-ses > .takes { grid-column: 1; }
+  .o-ses > .today { grid-column: 2; grid-row: 1 / span 6; margin-top: 0; }
+}
 .practice .card h2 { font: 500 13px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
 .practice .row { margin-top: 10px; }
 .practice .lbl { font: 500 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); min-width: 44px; }
@@ -53,7 +74,7 @@
 .more-grid input[type='range'] { accent-color: var(--accent); }
 .keys kbd { font: 500 11px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
 
-.pr-side select { max-width: 100%; }
+.practice select { max-width: 100%; }
 .tip { margin: 12px 0 0; padding: 9px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
 
 .ses-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -82,3 +103,11 @@
 
 .takes { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .takes li { display: grid; grid-template-columns: 3ch 1fr 1fr auto; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+
+details.gen-card > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+details.gen-card > summary::-webkit-details-marker { display: none; }
+details.gen-card > summary h2 { margin: 0; }
+details.gen-card > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+details.gen-card:not([open]) > summary::after { content: 'Change ▸'; font-size: 13px; }
+details.gen-card[open] > summary { margin-bottom: 12px; }
+.gen-sum { font-weight: 600; }

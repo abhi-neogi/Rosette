@@ -1,7 +1,11 @@
 /* Record & rate: shared by the practice room and the piece page (RatePanel). */
 .btn.rec { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); font-weight: 600; }
-.rectake { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.rectake { display: flex; flex-direction: column; gap: 10px; }
+.rectake-result h2 { margin: 0 0 6px; }
+.rectake-result .rt-result { border-top: 0; padding-top: 0; }
 .rectake h2 { margin: 0; }
+.rectake.embedded { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0 6px; background: var(--bg); }
+.rectake.embedded h2 { margin: 0; }
 .rectake .check { display: inline-flex; align-items: center; gap: 6px; }
 .rt-live { display: flex; align-items: center; gap: 10px; }
 .rt-meter { flex: 1; max-width: 320px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }

@@ -27,3 +27,4 @@
   .rp-rec { grid-template-columns: auto minmax(0, 1fr) minmax(240px, 380px); }
   .rp-rec audio { grid-column: auto; }
 }
+.rp-saved summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }

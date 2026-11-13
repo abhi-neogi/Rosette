@@ -16,6 +16,7 @@ import {
   type GenSettings,
 } from '@rosette/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Metronome } from '../audio/metronome';
 import { guitarVoice } from '../audio/voice';
@@ -45,9 +46,12 @@ interface Props {
   M: Metronome;
   metro: { beats: number; unit: number; rhythm: string };
   onExercise(ex: GenExercise): void;
+  /** where the written-out exercise goes (the practice room's music column; null until it's on the page);
+   * in place when not given */
+  sheetHost?: HTMLElement | null;
 }
 
-export default function Generator({ M, metro, onExercise }: Props) {
+export default function Generator({ M, metro, onExercise, sheetHost }: Props) {
   const [saved, setSaved] = usePref<Prefs>('rosette:generator', DEFAULTS);
   const st: Prefs = { ...DEFAULTS, ...saved };
   const set = (c: Partial<Prefs>) => {
@@ -166,6 +170,21 @@ export default function Generator({ M, metro, onExercise }: Props) {
     play.current.raf = requestAnimationFrame(tick);
   }
 
+  const sheet = (
+    <>
+      <div className="gen-sheet" ref={ref}>
+        <div className="gen-sheet-head">
+          <b>{ex.label}</b>
+          <button className="btn sm" onClick={() => void hear()}>
+            {playing === 'idle' ? '▶ Hear it' : playing === 'loading' ? 'Loading…' : '■ Stop'}
+          </button>
+        </div>
+        {width > 0 && <StaffView layout={layout} cursor={cursor} />}
+        <p className="muted small">Written in the metronome's time signature and rhythm. While the metronome runs, the note to play lights up.</p>
+      </div>
+      {info && <ScaleInfoPanel info={info} />}
+    </>
+  );
   const opts = TYPES[st.type].options;
   const shape = fing.fingering.startsWith('shape:');
   return (
@@ -264,20 +283,7 @@ export default function Generator({ M, metro, onExercise }: Props) {
           {fing.placed ? `Root on string ${fing.placed.string}, fret ${fing.placed.fret}.` : 'This shape doesn’t fit from that string. Try another string or other counts.'}
         </p>
       )}
-      {info && <ScaleInfoPanel info={info} />}
-
-      <div className="gen-sheet" ref={ref}>
-        <div className="gen-sheet-head">
-          <b>{ex.label}</b>
-          <button className="btn sm" onClick={() => void hear()}>
-            {playing === 'idle' ? '▶ Hear it' : playing === 'loading' ? 'Loading…' : '■ Stop'}
-          </button>
-        </div>
-        {width > 0 && <StaffView layout={layout} cursor={cursor} />}
-        <p className="muted small">
-          Written in the metronome's time signature and rhythm. While the metronome runs, the note to play lights up.
-        </p>
-      </div>
+      {sheetHost === undefined ? sheet : sheetHost ? createPortal(sheet, sheetHost) : null}
     </div>
   );
 }
