@@ -67,7 +67,11 @@ export default function ProfilePage() {
               <h2 id="fH">Special features</h2>
               <ul className="small acct-features">
                 {me.features.map((f) => (
-                  <li key={f}>{f === 'rate_pieces' ? '★ Rate pieces: record a whole piece and have it rated bar by bar' : f}</li>
+                  <li key={f}>{f === 'rate_pieces'
+                    ? '★ Rate pieces: record a whole piece and have it rated bar by bar'
+                    : f === 'learning_mode'
+                      ? '⟳ Learning mode: repeat a few bars in one recording and get an analysis of the session'
+                      : f}</li>
                 ))}
               </ul>
             </section>

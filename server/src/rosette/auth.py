@@ -35,6 +35,12 @@ FEATURES: dict[str, dict] = {
         "roles": {"admin"},
         "plans": set(),
     },
+    "learning_mode": {
+        "name": "Learning mode",
+        "about": "Play a few bars of a piece several times in one recording and get an analysis of the whole session.",
+        "roles": {"admin"},
+        "plans": set(),
+    },
 }
 
 

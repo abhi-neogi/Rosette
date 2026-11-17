@@ -24,6 +24,7 @@ import { useMe } from '../api/recordings';
 import { getEdits, getPiece, getScoreFiles, rereadPiece, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
 import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
+import BarInput from '../components/BarInput';
 import LibraryDrawer from '../components/LibraryDrawer';
 import NotePopover from '../components/NotePopover';
 import Performances, { type PerformancesHandle } from '../components/Performances';
@@ -164,7 +165,9 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
       }, 60);
   };
   const [rating, setRating] = useState<Map<number, 'good' | 'fair' | 'poor'> | null>(null);
-  const canRate = !!useMe().data?.features.includes('rate_pieces');
+  const features = useMe().data?.features;
+  const canRate = !!features?.includes('rate_pieces');
+  const canLearn = !!features?.includes('learning_mode');
   const qc = useQueryClient();
   const bpm = settings.bpm;
   const setBpm = (v: number) => ed.set({ bpm: Math.max(20, Math.min(300, Math.round(v) || 80)) });
@@ -250,6 +253,21 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
     setLoopOn(true);
     say(`Looping bars ${ms[a].number}${bar > a ? '–' + ms[bar].number : ''}`);
     if (player.playing) player.restart(Math.max(a, player.currentBar() ?? a), { loop: { a, b: bar } });
+  };
+  // choose bars a..b (Record & rate's From and To): to the end of the piece needs no loop
+  const setRange = (a: number, b: number) => {
+    b = Math.max(a, Math.min(ms.length - 1, b));
+    setFromBar(a);
+    const looped = b < ms.length - 1 || loopOn;
+    if (looped) {
+      setLoopTo(b);
+      setLoopOn(true);
+    }
+    if (player.playing) {
+      const lp = looped ? { a, b } : null;
+      const cur = player.currentBar() ?? a;
+      player.restart(cur >= a && cur <= b ? cur : a, { loop: lp });
+    }
   };
   const toggleLoop = () => {
     const on = !loopOn;
@@ -651,14 +669,17 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             markedBpm={score.tempo?.bpm ?? null}
             fromBar={fromBar}
             loopEnd={loop ? loop.b : null}
+            learning={canLearn}
+            onRange={setRange}
             onRating={setRating}
             onPickBar={(i) => {
               setFromBar(i);
               say(`From bar ${ms[i].number}. Turn on the loop to repeat it.`);
             }}
-            onTake={(t) => {
-              timer.addTake(t);
-              say(`Take logged: ${fmtMinutes(Math.max(20, timer.session?.seconds ?? 0))} of practice on ${practiceTitle} today.`);
+            onTakes={(ts) => {
+              ts.forEach((t) => timer.addTake(t));
+              if (ts.length)
+                say(`${ts.length > 1 ? ts.length + ' passes' : 'Take'} logged: ${fmtMinutes(Math.max(20, timer.session?.seconds ?? 0))} of practice on ${practiceTitle} today.`);
             }}
             onRecording={(on) => hold('recording', on)}
             onClose={() => setRateOpen(false)}
@@ -771,14 +792,12 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           {loopOn && (
             <label className="loopto small">
               to bar
-              <input
-                type="number"
-                min={1}
-                max={ms.length}
-                value={loopTo + 1}
-                aria-label="Loop up to bar"
-                onChange={(e) => {
-                  const b = Math.max(fromBar, Math.min(ms.length - 1, (+e.target.value || 1) - 1));
+              <BarInput
+                ms={ms}
+                value={loop ? loop.b : fromBar}
+                min={fromBar}
+                label="Loop up to bar"
+                onCommit={(b) => {
                   setLoopTo(b);
                   if (player.playing) player.restart(Math.max(fromBar, Math.min(b, player.currentBar() ?? fromBar)), { loop: { a: fromBar, b } });
                 }}

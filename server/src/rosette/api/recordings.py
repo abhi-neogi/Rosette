@@ -81,6 +81,8 @@ class RecordingMeta(CamelModel):
     bar_levels: list[tuple[str, str]] = Field(default_factory=list, max_length=2000)
     pointers: list[PointerIn] = Field(default_factory=list, max_length=8)
     duration: int | None = Field(None, ge=0, le=3600)
+    # learning mode: one recording of several passes, with each pass's overall score (None: couldn't be rated)
+    passes: list[Annotated[int, Field(ge=0, le=100)] | None] = Field(default_factory=list, max_length=50)
 
 
 class RenameIn(BaseModel):

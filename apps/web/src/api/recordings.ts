@@ -18,6 +18,8 @@ export interface Recording {
   barLevels: [string, 'good' | 'fair' | 'poor'][];
   pointers: { title: string; text: string; sev: number }[];
   duration: number | null;
+  /** learning mode: each pass's overall score (null: not rated) */
+  passes?: (number | null)[];
   size: number;
   created: number;
   /** how it's stored: Opus (96 kbps, since compression) or WAV (earlier, and imported) */

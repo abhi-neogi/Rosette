@@ -60,7 +60,12 @@ It runs in the browser on a computer or phone, and as iOS and Android apps built
 - **Rate a piece** (special feature, admins for now): record bars of a piece with the metronome or freely (rubato is
   followed), rated against the score bar by bar, with the bars coloured on the tab; download the take as WAV in
   original quality, or save it to **My recordings** (stored as Opus, 96 kbps: about 7× smaller)
-  (scores over time, rename, delete with Undo).
+  (scores over time, rename, delete with Undo). Choose the bars with From and To in the panel.
+- **Learning mode** (special feature, admins for now): in Record & rate, play the chosen bars several times in one
+  recording (with the click, with or without a bar of count-in between passes, or freely with "Next pass"). Each pass
+  is rated, then the session is analysed: the trend from first to last pass, a bars × passes grid, bars that stayed
+  weak (and what went wrong in them), bars that came together or slipped, timing habits, and what to do next (the
+  stretch to loop, a tempo to try). Sessions can be saved to My recordings with every pass's score.
 - **Exercise generator** (practice room): scales (major, three minors, pentatonics, blues, whole tone, chromatic),
   the seven modes, intervals, triads and 7th chords in any key and 1–3 octaves, spelled correctly for the key and
   drawn as notation and tab in the metronome's rhythm. Fingered with Segovia's 2-3-4-3-3 shape, three notes per

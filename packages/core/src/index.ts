@@ -28,6 +28,7 @@ export * from './listen/grade';
 export * from './listen/latency';
 export * from './listen/wav';
 export * from './listen/rate';
+export * from './listen/learning';
 export * from './practice/progress';
 export * from './library/videoSync';
 export * from './library/bookSplit';

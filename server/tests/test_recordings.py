@@ -90,6 +90,16 @@ def test_only_wav_and_valid_ratings(client):
     )
 
 
+def test_learning_session_keeps_each_pass(client):
+    me = client.get("/api/me").json()
+    assert "learning_mode" in me["features"]
+    rec = save(client, meta={**META, "bars": "bars 1–16 · 3 passes", "passes": [72, None, 88]}).json()
+    assert rec["passes"] == [72, None, 88]
+    assert save(client).json()["passes"] == []  # a single take has none
+    assert save(client, meta={**META, "passes": [101]}).status_code == 422
+    assert save(client, meta={**META, "passes": [50] * 51}).status_code == 422
+
+
 def test_rename_remove_restore(client):
     rid = save(client).json()["id"]
     assert client.patch(f"/api/recordings/{rid}", json={"name": "  Best yet "}).json()["name"] == "Best yet"

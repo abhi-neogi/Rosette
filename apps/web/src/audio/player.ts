@@ -30,8 +30,9 @@ export interface PlayRequest {
   /** in practice: the notes, the click only, or both (notes a little softer) */
   practiceSound?: 'notes' | 'click' | 'both';
   /** recording a take to rate: the click only (the notes would get into the microphone), in strict time,
-   * once through to quarter `qTo`, no loop */
-  rec?: { qTo: number };
+   * through to quarter `qTo`, no loop. Learning mode plays the bars `passes` times in a row, with a bar of
+   * count-in between the passes when `rest` is on. */
+  rec?: { qTo: number; passes?: number; rest?: boolean };
   /** the music reached its end (not called when stopped) */
   onFinished?(): void;
 }
@@ -41,6 +42,10 @@ export interface RunTiming {
   t0: number;
   start: number;
   spq: number;
+  /** a recording of several passes: the audio time each pass starts at (the first is `t0`), and how long the
+   * bars take (seconds, without the rest between passes) */
+  passes?: number[];
+  passSecs?: number;
 }
 
 export interface PlayerSnapshot {
@@ -49,6 +54,8 @@ export interface PlayerSnapshot {
   bar: number | null;
   countingIn: boolean;
   practice: boolean;
+  /** recording several passes: which one is playing (0-based) */
+  pass?: number;
 }
 
 type Listener = () => void;
@@ -88,7 +95,7 @@ export class Player {
   private update(p: Partial<PlayerSnapshot>) {
     const next = { ...this.snapshot, ...p };
     const a = this.snapshot;
-    if (next.state === a.state && next.bar === a.bar && next.countingIn === a.countingIn && next.practice === a.practice) return;
+    if (next.state === a.state && next.bar === a.bar && next.countingIn === a.countingIn && next.practice === a.practice && next.pass === a.pass) return;
     this.snapshot = next;
     this.listeners.forEach((f) => f());
   }
@@ -101,7 +108,8 @@ export class Player {
 
   /** Play again from another bar with the same settings (seek, loop changes). No count-in. */
   restart(fromBar: number, changes: Partial<PlayRequest> = {}) {
-    if (!this.last) return;
+    // a recording plays once through its bars, on the grid it's rated against: seeking or looping can't move it
+    if (!this.last || (this.last.rec && this.playing)) return;
     void this.play({ ...this.last, ...changes, fromBar, countIn: changes.countIn ?? false });
   }
 
@@ -146,11 +154,14 @@ export class Player {
     const pickup = mi === 0 && M.length < full - 1e-6;
     let lead = o.countIn ? (pickup ? full - M.length : M.length) : 0; // quarters of counting before the music
     if (o.countIn && pickup && lead < 2 * beatQ - 1e-6) lead += full; // too short to feel the pulse: one more bar
+    const countClicks = (at: number, quarters: number) => {
+      for (let b = 0; b * beatQ < quarters - 1e-6; b++) {
+        const toDownbeat = quarters + (pickup ? M.length : 0) - b * beatQ; // the count's bar lines fall where the music's do
+        this.click(actx, at + b * beatQ * spq, Math.abs(toDownbeat / full - Math.round(toDownbeat / full)) < 1e-6);
+      }
+    };
     const tClick = actx.currentTime + 0.15;
-    for (let b = 0; b * beatQ < lead - 1e-6; b++) {
-      const toDownbeat = lead + (pickup ? M.length : 0) - b * beatQ; // the count's bar lines fall where the music's do
-      this.click(actx, tClick + b * beatQ * spq, Math.abs(toDownbeat / full - Math.round(toDownbeat / full)) < 1e-6);
-    }
+    countClicks(tClick, lead);
     const t0 = (this.t0 = tClick + lead * spq);
     this.timing = { t0, start, spq };
 
@@ -199,6 +210,22 @@ export class Player {
     span(start, endT, t0);
     const first = W.secs(endT) - W.secs(start),
       L = lp ? W.secs(loopB) - W.secs(loopA) : 0; // seconds
+    // learning mode: the same bars again, straight on or after a bar of count-in. A recording is the click only,
+    // so every pass can be scheduled now.
+    const passes = o.rec ? Math.max(1, Math.round(o.rec.passes ?? 1)) : 1;
+    const restQ = passes > 1 && o.rec?.rest ? Math.max(lead, M.length) : 0;
+    const period = first + restQ * spq;
+    if (passes > 1) {
+      const starts = [t0];
+      for (let k = 1; k < passes; k++) {
+        const at = t0 + k * period;
+        if (restQ) countClicks(at - restQ * spq, restQ);
+        span(start, endT, at);
+        starts.push(at);
+      }
+      this.timing = { t0, start, spq, passes: starts, passSecs: first };
+    }
+    const runSecs = (passes - 1) * period + first;
     let nextPass = 1;
     const passAt = (k: number) => t0 + first + (k - 1) * L;
     const queuePasses = () => {
@@ -214,18 +241,26 @@ export class Player {
 
     // elapsed seconds -> position in the score (follows rit. and fermatas; wraps around in a loop)
     const posAt = (this.posAt = (e: number) =>
-      !lp || e < first ? W.quarters(W.secs(start) + e) : W.quarters(W.secs(loopA) + ((e - first) % L)));
-    this.update({ state: 'playing', countingIn: lead > 0 });
+      passes > 1
+        ? W.quarters(W.secs(start) + Math.min(first, e - Math.min(passes - 1, Math.floor(e / period)) * period))
+        : !lp || e < first
+          ? W.quarters(W.secs(start) + e)
+          : W.quarters(W.secs(loopA) + ((e - first) % L)));
+    this.update({ state: 'playing', countingIn: lead > 0, pass: passes > 1 ? 0 : undefined });
     const tick = () => {
       if (run !== this.run) return;
       queuePasses();
       const e = actx.currentTime - t0;
-      if (!lp && e > first + 0.2 * spq) {
+      if (!lp && e > runSecs + 0.2 * spq) {
         this.stop();
         o.onFinished?.();
         return;
       }
-      if (e < 0) {
+      // between passes (learning mode with a rest): counting in again
+      const k = passes > 1 ? Math.min(passes - 1, Math.floor(Math.max(0, e) / period)) : 0;
+      const resting = passes > 1 && restQ > 0 && k < passes - 1 && e - k * period > first;
+      if (passes > 1) this.update({ pass: resting ? k + 1 : k });
+      if (e < 0 || resting) {
         this.update({ countingIn: true, bar: null });
       } else {
         const q = posAt(e);
@@ -283,6 +318,6 @@ export class Player {
     this.sources = [];
     this.posAt = null;
     this.posListeners.forEach((f) => f(null));
-    this.update({ state: 'idle', bar: null, countingIn: false, practice: false });
+    this.update({ state: 'idle', bar: null, countingIn: false, practice: false, pass: undefined });
   }
 }

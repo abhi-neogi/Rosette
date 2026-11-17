@@ -195,6 +195,12 @@ function Card({ r, onRemove, onRenamed }: { r: Recording; onRemove(): void; onRe
           <div className="mono small muted">
             notes {S.notes} · {r.mode === 'metronome' ? 'timing' : 'rhythm'} {S.timing} · tone {S.tone}
             {S.label ? ' · ' + S.label : ''}
+            {r.passes?.length ? ' (average)' : ''}
+          </div>
+        )}
+        {!!r.passes?.length && (
+          <div className="mono small muted" title="Learning session: each pass's overall score">
+            ⟳ passes {r.passes.map((x) => x ?? '–').join(' → ')}
           </div>
         )}
       </div>

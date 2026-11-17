@@ -29,3 +29,35 @@
 }
 .rp-saved summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
 .rp-format { flex-basis: 100%; }
+
+/* the bars to record, and learning mode */
+.rp-range { gap: 6px 8px; }
+.barinput { width: 4.2em; min-height: 36px; text-align: center; font-family: var(--font-mono); }
+.rp-learn { gap: 6px 16px; }
+.rp-learn input[type='number'] { width: 4em; margin-left: 6px; min-height: 36px; }
+.rp-learn .check { display: inline-flex; align-items: center; gap: 6px; }
+
+.lr { display: flex; flex-direction: column; gap: 10px; }
+.lr-h { font-size: 15px; margin: 6px 0 0; }
+.lr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: stretch; }
+.lr-tile { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.lr-tile b { font-size: 20px; }
+.lr-scroll { overflow-x: auto; max-width: 100%; }
+.lr-table { border-collapse: collapse; min-width: 100%; }
+.lr-table th, .lr-table td { padding: 4px 8px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
+.lr-table thead th { border-top: 0; color: var(--muted); font-weight: 500; }
+.lr-table tr.on { background: color-mix(in srgb, var(--accent, currentColor) 8%, transparent); }
+.lr-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.rp-badge.sm { width: 32px; height: 26px; border-radius: 6px; font-size: 13px; }
+.lr-grid { border-collapse: separate; border-spacing: 3px; }
+.lr-grid th { font-weight: 500; color: var(--muted); padding: 0 4px 0 0; text-align: right; }
+.lr-grid td { min-width: 26px; height: 20px; border-radius: 4px; padding: 0; }
+.lr-grid td.lr-none { background: color-mix(in srgb, var(--muted) 15%, transparent); }
+.lr-bar {
+  min-width: 26px; min-height: 26px; padding: 0 2px; border: 0; background: none; cursor: pointer;
+  font: 600 11px var(--font-mono); color: var(--ink, inherit);
+}
+.lr-bar.k-trouble { text-decoration: underline 2px; text-decoration-color: var(--bad); text-underline-offset: 3px; }
+.lr-detail { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.lr-pass { border-top: 1px solid var(--line); padding-top: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
