@@ -1,4 +1,5 @@
 from conftest import signed_up
+from rosette.services.audiveris import Reading
 
 XML = b'<?xml version="1.0"?><score-partwise version="3.1"><part-list/></score-partwise>'
 PDF = b"%PDF-1.4 a piece"
@@ -39,7 +40,8 @@ def test_move_pieces_between_lists(client):
     assert client.get(f"/api/pieces/{pid}").json()["listId"] is None
 
 
-def test_split_book_pieces_go_in_a_list(client):
+def test_split_book_pieces_go_in_a_list(client, app):
+    app.state.recognizer.reader = lambda *a, **k: [Reading(400, b"MXL", 1)]  # no Audiveris needed
     g = client.post("/api/lists", json={"name": "Sor"}).json()["id"]
     form = {"title": "Study 1", "book": "Sor", "pages": "3-4", "listId": g}
     r = client.post("/api/pieces/from-book", files={"file": ("Study 1.pdf", PDF)}, data=form)
