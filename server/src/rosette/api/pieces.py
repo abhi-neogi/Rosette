@@ -4,7 +4,7 @@ POST  /api/pieces                  upload (multipart "file"): MusicXML is ready 
                                    read in the background (status "reading")
 GET   /api/pieces                  my pieces, recently opened first (removed ones left out)
 GET   /api/pieces/{id}             one piece (ask again until status is "ready" or "failed")
-PATCH /api/pieces/{id}             change title / composer / parts and bars, or mark it opened
+PATCH /api/pieces/{id}             change title / composer / parts and bars / list, or mark it opened
 DELETE /api/pieces/{id}            remove it from the library (kept, so it can be restored)
 POST  /api/pieces/{id}/restore     bring a removed piece back
 POST  /api/pieces/{id}/reread      read a PDF again at the other resolutions (older pieces with one reading)
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import User, current_user, require
 from ..config import Settings
-from ..models import Piece, new_id, now_ms
+from ..models import Piece, PieceGroup, new_id, now_ms
 from ..services.audiveris import IMAGE_EXTS
 from ..storage import BlobNotFound, BlobStore
 from . import deps
@@ -60,6 +60,7 @@ class PieceOut(CamelModel):
     can_reread: bool = Field(description="A PDF with a single reading: reading it again may improve some bars")
     videos: list[dict[str, Any]] = Field(default_factory=list, description="YouTube performances, with sync taps")
     existing: bool = Field(False, description="The same file was uploaded before; this is that piece")
+    list_id: str | None = Field(None, description="The library list it is in (GET /api/lists)")
 
     @classmethod
     def of(cls, p: Piece, existing: bool = False) -> "PieceOut":
@@ -82,6 +83,7 @@ class PieceOut(CamelModel):
             can_reread=_can_reread(p),
             videos=(p.extra or {}).get("videos") or [],
             existing=existing,
+            list_id=p.list_id,
         )
 
 
@@ -101,6 +103,7 @@ class PieceUpdate(CamelModel):
     opened: bool | None = Field(None, description="true: record that the piece was just opened")
     parts: int | None = Field(None, ge=0, le=100)
     bars: int | None = Field(None, ge=0, le=100000)
+    list_id: str | None = Field(None, max_length=32, description="Put it in this list; null takes it out of its list")
 
 
 class PieceEdits(CamelModel):
@@ -131,6 +134,12 @@ def _get(db: Session, me: User, piece_id: str, removed: bool = False) -> Piece:
     if not p or p.user_id != me.id or (p.deleted_at is not None) != removed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Piece not found")
     return p
+
+
+def _check_list(db: Session, me: User, list_id: str | None) -> str | None:
+    if list_id and not db.get(PieceGroup, (me.id, list_id)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "List not found")
+    return list_id or None
 
 
 async def _read_upload(file: UploadFile, limit: int) -> bytes:
@@ -238,6 +247,8 @@ def update_piece(piece_id: str, body: PieceUpdate, db: Db, me: Me) -> PieceOut:
         p.parts = body.parts
     if body.bars is not None:
         p.bars = body.bars
+    if "list_id" in body.model_fields_set:
+        p.list_id = _check_list(db, me, body.list_id)
     db.commit()
     return PieceOut.of(p)
 
@@ -361,8 +372,11 @@ async def add_from_book(
     composer: Annotated[str, Form(max_length=200)] = "",
     book: Annotated[str, Form(max_length=200)] = "",
     pages: Annotated[str, Form(max_length=20, pattern=r"^(\d{1,4}(-\d{1,4})?)?$")] = "",
+    list_id: Annotated[str, Form(alias="listId", max_length=32)] = "",
 ) -> PieceOut:
-    """One piece's pages, cut from a book in the browser; read in the background like any PDF."""
+    """One piece's pages, cut from a book in the browser; read in the background like any PDF. With a listId,
+    the piece goes in that list (a piece already in the library is moved there)."""
+    group = _check_list(db, me, list_id)
     data = await _read_upload(file, settings.max_upload_mb << 20)
     if not data.startswith(b"%PDF"):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Expected a PDF.")
@@ -372,6 +386,9 @@ async def add_from_book(
     source = {"book": {"name": book.strip(), "pages": pages}} if book.strip() else None
     piece, existing = create_piece(request, db, blobs, me, name, data, "application/pdf",
                                    title=title.strip() or None, composer=composer.strip(), source=source)  # fmt: skip
+    if group and piece.list_id != group:
+        piece.list_id = group
+        db.commit()
     if existing:
         response.status_code = status.HTTP_200_OK
     return PieceOut.of(piece, existing=existing)

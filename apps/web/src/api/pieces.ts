@@ -23,6 +23,8 @@ export interface Piece {
   rereading: boolean;
   canReread: boolean;
   existing: boolean;
+  /** the library list it is in (null: none) */
+  listId: string | null;
 }
 
 export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.mxl,.musicxml,.xml';
@@ -37,7 +39,7 @@ export const listPieces = () => api<Piece[]>('/api/pieces');
 export const getPiece = (id: string) => api<Piece>(`/api/pieces/${encodeURIComponent(id)}`);
 export const updatePiece = (
   id: string,
-  body: { title?: string; composer?: string; opened?: boolean; parts?: number; bars?: number },
+  body: { title?: string; composer?: string; opened?: boolean; parts?: number; bars?: number; listId?: string | null },
 ) =>
   api<Piece>(`/api/pieces/${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -81,9 +83,9 @@ export const putVideos = (id: string, videos: YouTubeVideo[]) =>
   api<Piece>(`/api/pieces/${encodeURIComponent(id)}/videos`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(videos) });
 
 /** One piece cut out of a book (Split a book): read in the background like any PDF. */
-export function uploadFromBook(pdf: Blob, fileName: string, meta: { title: string; composer: string; book: string; pages: string }) {
+export function uploadFromBook(pdf: Blob, fileName: string, meta: { title: string; composer: string; book: string; pages: string; listId?: string }) {
   const body = new FormData();
   body.append('file', pdf, fileName);
-  for (const [k, v] of Object.entries(meta)) body.append(k, v);
+  for (const [k, v] of Object.entries(meta)) if (v != null) body.append(k, v);
   return api<Piece>('/api/pieces/from-book', { method: 'POST', body });
 }

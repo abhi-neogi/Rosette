@@ -41,3 +41,6 @@
 .sp-st { display: flex; gap: 8px; align-items: center; }
 .sp-st.ok { color: var(--good); }
 .sp-st.ok a { color: var(--accent); }
+.sp-group { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.sp-group label { display: flex; flex-direction: column; gap: 4px; }
+.sp-group select, .sp-group input { min-height: 36px; font: inherit; color: var(--ink); }

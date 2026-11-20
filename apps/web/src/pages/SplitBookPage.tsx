@@ -1,7 +1,8 @@
 // Split a book (special feature): open a PDF with several pieces, find where each starts (from the page titles,
 // a contents page or the bookmarks), fix anything that's wrong, and add each piece to the library on its own.
 // The book stays on this device; only each piece's pages are sent, cut out here with pdf-lib, and read in the
-// background like any PDF.
+// background like any PDF. The pieces can go in a list in the library (a new one named after the book, or one
+// already there).
 
 import { findPieces, pieceRanges, readPage, type FoundPiece, type PageText, type TextItem } from '@rosette/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,6 +10,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { createGroup, listGroups } from '../api/lists';
 import { listPieces, uploadFromBook } from '../api/pieces';
 import { openPdfData } from '../pdf/pdf';
 import './SplitBookPage.css';
@@ -42,9 +44,14 @@ export default function SplitBookPage() {
   const [zoom, setZoom] = useState(140);
   const [running, setRunning] = useState(false);
   const [over, setOver] = useState(false);
+  // the list the pieces go in: '' none, 'new' a new one (named `listName`, or after the book), or a list's id
+  const [listChoice, setListChoice] = useState('new');
+  const [listName, setListName] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const library = useQuery({ queryKey: ['pieces'], queryFn: listPieces });
+  const groups = useQuery({ queryKey: ['lists'], queryFn: listGroups });
+  const newListName = (listName ?? book).trim();
   const N = file?.pdf.numPages ?? 0;
   const ranged = pieceRanges(rows, N);
 
@@ -61,6 +68,8 @@ export default function SplitBookPage() {
     setFile({ name: f.name, bytes, pdf });
     setBook(f.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' '));
     setRows([]);
+    setListChoice('new');
+    setListName(null);
     void detect(pdf, f.name.replace(/\.pdf$/i, ''));
   }
 
@@ -140,7 +149,20 @@ export default function SplitBookPage() {
     if (!todo.length || !file) return;
     const missing = todo.find((p) => !p.title.trim());
     if (missing) return setMsg(`Give every piece a title first (the one starting on page ${missing.start} has none).`);
+    if (listChoice === 'new' && !newListName) return setMsg('Give the new list a name, or choose “No list”.');
     setRunning(true);
+    let listId: string | undefined = listChoice && listChoice !== 'new' ? listChoice : undefined;
+    if (listChoice === 'new') {
+      try {
+        const g = await createGroup(newListName);
+        listId = g.id;
+        setListChoice(g.id); // adding more later goes in the same list
+        void qc.invalidateQueries({ queryKey: ['lists'] });
+      } catch (e) {
+        setRunning(false);
+        return setMsg('The list could not be made (' + (e as Error).message + ').');
+      }
+    }
     todo.forEach((p) => update(p.key, { status: 'wait', msg: '' }));
     const { PDFDocument } = await import('pdf-lib');
     let src;
@@ -165,6 +187,7 @@ export default function SplitBookPage() {
           composer: (p.composer || composer).trim(),
           book: book.trim(),
           pages: `${p.start}-${p.last}`,
+          listId,
         });
         update(p.key, { status: 'done', pieceId: piece.id, on: false, msg: piece.existing ? 'Already in your library.' : '' });
         ok++;
@@ -175,7 +198,8 @@ export default function SplitBookPage() {
     }
     setRunning(false);
     void qc.invalidateQueries({ queryKey: ['pieces'] });
-    setMsg(`${ok} ${ok === 1 ? 'piece' : 'pieces'} added to your library; each is being read in the background.` + (failed ? ` ${failed} failed: fix or untick them and press Add again.` : ''));
+    const inList = listId ? groups.data?.find((g) => g.id === listId)?.name ?? (listChoice === 'new' ? newListName : '') : '';
+    setMsg(`${ok} ${ok === 1 ? 'piece' : 'pieces'} added to your library${inList ? `, in the list “${inList}”` : ''}; each is being read in the background.` + (failed ? ` ${failed} failed: fix or untick them and press Add again.` : ''));
   }
   useEffect(() => {
     if (!running) return;
@@ -314,6 +338,30 @@ export default function SplitBookPage() {
                   <Link className="btn sm" to="/pieces">
                     Go to my pieces →
                   </Link>
+                )}
+              </div>
+              <div className="sp-group">
+                <label>
+                  <span className="small muted">Put them in a list in your library</span>
+                  <select value={listChoice} disabled={running} onChange={(e) => setListChoice(e.target.value)}>
+                    <option value="new">New list{newListName ? `: ${newListName}` : '…'}</option>
+                    {groups.data?.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                    <option value="">No list</option>
+                  </select>
+                </label>
+                {listChoice === 'new' && (
+                  <input
+                    value={listName ?? book}
+                    disabled={running}
+                    maxLength={120}
+                    aria-label="Name of the new list"
+                    placeholder="Name of the list"
+                    onChange={(e) => setListName(e.target.value)}
+                  />
                 )}
               </div>
               <ul className="sp-list">

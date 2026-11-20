@@ -56,8 +56,24 @@ class Piece(Base):
     rereading: Mapped[bool] = mapped_column(Boolean, default=False)
     # removed from the library (kept, so it can be restored)
     deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # the list (group) it is in, in the library; none: not in a list
+    list_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     __table_args__ = (Index("ix_pieces_user_created", "user_id", "created_at"),)
+
+
+class PieceGroup(Base):
+    """A list of pieces in a user's library ("Sor, 20 Studies", "Recital"). A piece is in at most one list;
+    removing a list leaves its pieces in the library, outside any list."""
+
+    __tablename__ = "piece_lists"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120))
+    # the order lists are shown in (smallest first)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
 
 
 class PracticeSession(Base):
