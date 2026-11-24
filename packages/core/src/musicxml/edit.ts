@@ -1,7 +1,7 @@
 // The score as MusicXML text with the user's pitch fixes, deletions and added notes written in
 // (for the sheet music view). Ported from the original app.
 
-import { kid, kids, num } from './dom';
+import { kid, kids, positive } from './dom';
 import type { Score } from './types';
 
 const SHARP: [string, number][] = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]]; // prettier-ignore
@@ -39,7 +39,7 @@ function writeAddedNotes(score: Score): void {
     const ms = kids(partEl, 'measure');
     let divisions = 1;
     const divs = ms.map((m) => {
-      for (const a of kids(m, 'attributes')) divisions = num(a, 'divisions', divisions);
+      for (const a of kids(m, 'attributes')) divisions = positive(a, 'divisions', divisions);
       return divisions;
     });
     for (const n of added) {

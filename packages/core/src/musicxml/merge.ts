@@ -2,7 +2,7 @@
 // Each bar is judged in every reading (after the repairs): does it fit the time signature, how much of
 // the bar has notes starting in it, does its rhythm match the piece's feel. Ties keep the main reading.
 
-import { kid, kids, num } from './dom';
+import { kid, kids, num, positive } from './dom';
 import { fixImpliedTriplets, fixTimeSignatures } from './repairs';
 
 interface BarContext {
@@ -19,11 +19,11 @@ function barContexts(part: Element): BarContext[] {
     beatType = 4;
   return kids(part, 'measure').map((m) => {
     for (const a of kids(m, 'attributes')) {
-      divisions = num(a, 'divisions', divisions);
+      divisions = positive(a, 'divisions', divisions);
       const t = kid(a, 'time');
       if (t) {
-        beats = num(t, 'beats', beats);
-        beatType = num(t, 'beat-type', beatType);
+        beats = positive(t, 'beats', beats);
+        beatType = positive(t, 'beat-type', beatType);
       }
     }
     return { m, divisions, beats, beatType };

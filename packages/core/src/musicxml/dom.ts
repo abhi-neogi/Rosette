@@ -16,3 +16,10 @@ export function num<D extends number | null>(el: Element | null | undefined, tag
   const v = parseFloat(txt(el, tag, ''));
   return isNaN(v) ? d : v;
 }
+
+/** A count that must be above zero (divisions, beats, beat type), or `d` when it is missing or isn't: times are
+ * divided by these, and recognition sometimes writes 0 (seen on photos), which would make every time in the piece NaN. */
+export function positive(el: Element | null | undefined, tag: string, d: number): number {
+  const v = num(el, tag, d);
+  return Number.isFinite(v) && v > 0 ? v : d;
+}

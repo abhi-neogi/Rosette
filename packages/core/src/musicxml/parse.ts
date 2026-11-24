@@ -1,6 +1,6 @@
 // Reading MusicXML into parts, bars and notes. Tied notes become one note; times are in quarter notes.
 
-import { kid, kids, num, txt } from './dom';
+import { kid, kids, num, positive, txt } from './dom';
 import { mergeReadings } from './merge';
 import { fixImpliedTriplets, fixTimeSignatures } from './repairs';
 import type { Articulation, Expression, Measure, Note, OctaveMode, Part, Score, Segment } from './types';
@@ -98,13 +98,13 @@ export function parseMusicXml(xml: string, opts: ParseOptions = {}): Score {
       for (const el of Array.from(m.children)) {
         const tag = el.tagName;
         if (tag === 'attributes') {
-          divisions = num(el, 'divisions', divisions);
+          divisions = positive(el, 'divisions', divisions);
           const key = kid(el, 'key');
           if (key) fifths = num(key, 'fifths', fifths);
           const time = kid(el, 'time');
           if (time) {
-            beats = num(time, 'beats', beats);
-            beatType = num(time, 'beat-type', beatType);
+            beats = positive(time, 'beats', beats);
+            beatType = positive(time, 'beat-type', beatType);
           }
           for (const c of kids(el, 'clef')) {
             const st = c.getAttribute('number') || '1';

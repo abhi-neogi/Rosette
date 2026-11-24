@@ -1,7 +1,7 @@
 // Repairs for systematic mistakes in recognised scores. Both change the MusicXML document in place
 // and return how many fixes they made.
 
-import { kid, kids, num, txt } from './dom';
+import { kid, kids, num, positive, txt } from './dom';
 
 interface BarCtx {
   divisions: number;
@@ -36,8 +36,8 @@ export function fixImpliedTriplets(doc: Document): number {
         divisions = num(a, 'divisions', divisions);
         const time = kid(a, 'time');
         if (time) {
-          beats = num(time, 'beats', beats);
-          beatType = num(time, 'beat-type', beatType);
+          beats = positive(time, 'beats', beats);
+          beatType = positive(time, 'beat-type', beatType);
         }
       }
       ctx.push({ divisions, beats, beatType });
@@ -273,7 +273,7 @@ export function fixTimeSignatures(doc: Document): number {
       return { quarters: max / divisions, time };
     });
     let prev: Element | null = null;
-    const q = (el: Element) => (num(el, 'beats', 4) * 4) / num(el, 'beat-type', 4);
+    const q = (el: Element) => (positive(el, 'beats', 4) * 4) / positive(el, 'beat-type', 4);
     for (let i = 0; i < ms.length; i++) {
       const t = info[i].time;
       if (!t) continue;
