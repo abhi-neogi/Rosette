@@ -19,12 +19,18 @@ from sqlalchemy.orm import Session, sessionmaker
 from ..config import Settings
 from ..models import Piece
 from ..storage import BlobStore
-from .audiveris import Reading, RecognitionError, read_score
+from .audiveris import Reading, RecognitionError, Unreadable, read_score
+from .quality import unreadable_message
 
 log = logging.getLogger("rosette.recognition")
 
 # (settings, file bytes, extension, resolutions or None for the usual ones) -> readings, best first
 Reader = Callable[[Settings, bytes, str, tuple[int, ...] | None], list[Reading]]
+
+
+def _from_photos(piece: Piece) -> bool:
+    """Photographed pages: an image file, or photos the app joined into one PDF (source "photos")."""
+    return PurePosixPath(piece.original_name).suffix.lower() != ".pdf" or bool((piece.source or {}).get("photos"))
 
 
 class Recognizer:
@@ -84,6 +90,9 @@ class Recognizer:
                 piece.movements = main.movements
                 piece.status, piece.error = "ready", None
                 log.info("piece %s read (%d readings)", piece_id, len(readings))
+            except Unreadable as e:
+                piece.status, piece.error = "failed", unreadable_message(e.quality, photos=_from_photos(piece))
+                log.info("piece %s unreadable: %s", piece_id, e.quality)
             except RecognitionError as e:
                 piece.status, piece.error = "failed", str(e)
             except Exception:

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import REPO_ROOT, Settings
+from .quality import Quality, assess, sheets_of, unreadable_message
 
 IMAGE_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 
@@ -40,11 +41,20 @@ class RecognitionError(Exception):
     """Recognition failed in a way the user should hear about (the message is shown to them)."""
 
 
+class Unreadable(RecognitionError):
+    """Audiveris ran, but no reading found enough of the music to be worth showing (see services/quality)."""
+
+    def __init__(self, quality: Quality):
+        super().__init__(unreadable_message(quality, photos=False))
+        self.quality = quality
+
+
 @dataclass
 class Reading:
     dpi: int
     mxl: bytes  # compressed MusicXML
     movements: int  # Audiveris writes one file per movement (score.mvt1.mxl, ...); we keep the first
+    quality: Quality | None = None  # how much of the music it found (None: not checked)
 
 
 def read_score(settings: Settings, data: bytes, ext: str, dpis: tuple[int, ...] | None = None) -> list[Reading]:
@@ -84,11 +94,18 @@ def read_score(settings: Settings, data: bytes, ext: str, dpis: tuple[int, ...] 
             files = sorted(glob.glob(str(out / "**" / "*.mxl"), recursive=True))
             if not files:
                 return None
-            return Reading(dpi, Path(files[0]).read_bytes(), len(files))
+            mxl = Path(files[0]).read_bytes()
+            omr = sorted(glob.glob(str(out / "**" / "*.omr"), recursive=True))
+            sheets = sheets_of(Path(omr[0]).read_bytes()) if omr else None
+            return Reading(dpi, mxl, len(files), assess(mxl, sheets))
 
         with ThreadPoolExecutor(len(dpis)) as pool:
             got = [r for r in pool.map(one, dpis) if r]
     if not got:
-        raise RecognitionError("Audiveris couldn't read any music from this file.")
-    # keep readings that found the same number of movements as the first one
-    return [r for r in got if r.movements == got[0].movements]
+        raise Unreadable(Quality(pages=1))
+    # only readings that found the music (a few scraps of a blurred photo are worse than nothing), then those
+    # that found the same number of movements as the best of them
+    good = [r for r in got if r.quality is None or r.quality.ok]
+    if not good:
+        raise Unreadable(max((r.quality for r in got if r.quality), key=lambda q: q.notes))
+    return [r for r in good if r.movements == good[0].movements]

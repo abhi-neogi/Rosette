@@ -1,7 +1,8 @@
 """Pieces: upload sheet music, follow its recognition, download its scores.
 
-POST  /api/pieces                  upload (multipart "file"): MusicXML is ready at once; a PDF or image is
-                                   read in the background (status "reading")
+POST  /api/pieces                  upload (multipart "file", and "photos": how many photos the app joined into
+                                   this PDF): MusicXML is ready at once; a PDF or image is read in the background
+                                   (status "reading"); one that can't be read ends "failed", with what to try
 GET   /api/pieces                  my pieces, recently opened first (removed ones left out)
 GET   /api/pieces/{id}             one piece (ask again until status is "ready" or "failed")
 PATCH /api/pieces/{id}             change title / composer / parts and bars / list, or mark it opened
@@ -208,6 +209,7 @@ async def upload(
     blobs: Blobs,
     me: Me,
     settings: Annotated[Settings, Depends(deps.settings)],
+    photos: Annotated[int, Form(ge=0, le=500, description="Photos of pages the app joined into this PDF")] = 0,
 ) -> PieceOut:
     name = PurePosixPath((file.filename or "score").replace("\\", "/")).name[:200] or "score"
     ext = PurePosixPath(name).suffix.lower()
@@ -216,7 +218,8 @@ async def upload(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Please choose a PDF, an image (PNG, JPG, TIFF) or a MusicXML file."
         )
     data = await _read_upload(file, settings.max_upload_mb << 20)
-    piece, existing = create_piece(request, db, blobs, me, name, data, file.content_type)
+    source = {"photos": photos} if photos and ext == ".pdf" else None
+    piece, existing = create_piece(request, db, blobs, me, name, data, file.content_type, source=source)
     if existing:
         response.status_code = status.HTTP_200_OK
     return PieceOut.of(piece, existing=existing)

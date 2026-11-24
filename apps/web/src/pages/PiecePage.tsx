@@ -18,10 +18,19 @@ import {
 } from '@rosette/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import { useMe } from '../api/recordings';
-import { getEdits, getPiece, getScoreFiles, rereadPiece, updatePiece, type Piece, type PieceEdits } from '../api/pieces';
+import {
+  getEdits,
+  getPiece,
+  getScoreFiles,
+  removePiece,
+  rereadPiece,
+  updatePiece,
+  type Piece,
+  type PieceEdits,
+} from '../api/pieces';
 import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
 import BarInput from '../components/BarInput';
@@ -47,6 +56,9 @@ async function loadScore(p: Piece): Promise<{ score: Score; xml: string; edits: 
   const score = parseMusicXml(xml, { repair: p.fromOmr, alternates: alternates.length ? alternates : undefined });
   guitarParts(score);
   if (!score.parts.length) throw new Error('No notes were found in this score.');
+  // a score whose timing couldn't be worked out would leave the fingering search running until the tab gives up
+  const untimed = score.parts.some((pt) => pt.notes.some((n) => !Number.isFinite(n.start) || !Number.isFinite(n.end)));
+  if (untimed) throw new Error("The rhythm in this score couldn't be worked out, so it can't be shown.");
   return { score, xml, edits };
 }
 
@@ -83,7 +95,7 @@ export default function PiecePage() {
   if (piece.isError) return <Problem text={piece.error.message} />;
   const p = piece.data;
   if (p.status === 'reading') return <Reading piece={p} />;
-  if (p.status === 'failed') return <Problem text={p.error || "This file couldn't be read."} />;
+  if (p.status === 'failed') return <Unreadable piece={p} />;
   if (loaded.isPending || loaded.isFetching) return <p className="muted">Opening {p.title}…</p>;
   if (loaded.isError) return <Problem text={loaded.error.message} />;
   return (
@@ -105,6 +117,40 @@ function Reading({ piece }: { piece: Piece }) {
       <h1>{piece.title}</h1>
       <p>Reading the score with Audiveris. This usually takes 15–60 seconds per page; the page updates by itself.</p>
       <p className="muted small">You can leave this page and come back: it keeps reading.</p>
+    </section>
+  );
+}
+
+/** Reading the upload failed: say why and what to try, and let the piece be removed (it is of no use as it is). */
+function Unreadable({ piece }: { piece: Piece }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [removing, setRemoving] = useState(false);
+  const [err, setErr] = useState('');
+  const remove = async () => {
+    setRemoving(true);
+    try {
+      await removePiece(piece.id);
+      await qc.invalidateQueries({ queryKey: ['pieces'] });
+      navigate('/pieces');
+    } catch (e) {
+      setErr((e as Error).message);
+      setRemoving(false);
+    }
+  };
+  return (
+    <section className="card unreadable" role="alert">
+      <h1>{piece.title}</h1>
+      <p className="error">{piece.error || 'This upload could not be read.'}</p>
+      <div className="unreadable-actions">
+        <Link className="btn primary" to="/pieces">
+          Add it again
+        </Link>
+        <button type="button" className="btn" disabled={removing} onClick={() => void remove()}>
+          {removing ? 'Removing…' : 'Remove this piece'}
+        </button>
+      </div>
+      {err && <p className="error small">{err}</p>}
     </section>
   );
 }

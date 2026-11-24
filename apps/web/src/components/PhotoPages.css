@@ -1,0 +1,33 @@
+.photo-pages { margin: 4px 0 0; }
+.pp-help { margin: 0 0 12px; }
+.pp-list {
+  list-style: none; margin: 0 0 16px; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 12px;
+}
+.pp-page { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.pp-page img {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+}
+.pp-num {
+  position: absolute; top: 6px; left: 6px; min-width: 26px; height: 26px; padding: 0 6px;
+  display: grid; place-items: center; border-radius: 13px;
+  background: var(--accent); color: var(--accent-ink); font: 600 13px var(--font-mono);
+}
+.pp-tools { display: flex; justify-content: space-between; gap: 4px; }
+.pp-tool {
+  flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.pp-tool:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.pp-tool:disabled { opacity: 0.35; cursor: default; }
+.pp-add {
+  width: 100%; aspect-ratio: 3 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; border: 1.5px dashed var(--line); border-radius: 8px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.pp-add span { font-size: 26px; color: var(--accent); }
+.pp-add:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.pp-title { display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; max-width: 420px; }
+.pp-title input { min-height: var(--tap); }
+.pp-actions { display: flex; flex-wrap: wrap; gap: 8px; }

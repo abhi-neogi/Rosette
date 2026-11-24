@@ -17,7 +17,7 @@ export interface Piece {
   parts: number | null;
   bars: number | null;
   /** where it came from: a book's pages, IMSLP, the original app */
-  source: { book?: { name: string; pages?: string }; importedFrom?: string; id?: string; work?: string; page?: string; license?: string } | null;
+  source: { book?: { name: string; pages?: string }; photos?: number; importedFrom?: string; id?: string; work?: string; page?: string; license?: string } | null;
   /** YouTube performances, with their sync taps */
   videos: YouTubeVideo[];
   rereading: boolean;
@@ -27,11 +27,13 @@ export interface Piece {
   listId: string | null;
 }
 
-export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.mxl,.musicxml,.xml';
+export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.heic,.heif,image/*,.mxl,.musicxml,.xml';
 
-export async function uploadPiece(file: File): Promise<Piece> {
+/** `photos`: how many photographed pages were joined into this PDF (the server words its advice for photos) */
+export async function uploadPiece(file: File, photos = 0): Promise<Piece> {
   const body = new FormData();
   body.append('file', file);
+  if (photos) body.append('photos', String(photos));
   return api<Piece>('/api/pieces', { method: 'POST', body });
 }
 

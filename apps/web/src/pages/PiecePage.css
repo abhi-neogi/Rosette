@@ -91,3 +91,6 @@
 .libb:hover { filter: brightness(1.06); }
 .libb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .title-row .libb { margin-left: auto; }
+.unreadable h1 { margin: 0 0 10px; font-size: 24px; }
+.unreadable .error { margin: 0 0 16px; line-height: 1.5; }
+.unreadable-actions { display: flex; flex-wrap: wrap; gap: 8px; }
