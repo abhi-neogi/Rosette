@@ -4,6 +4,7 @@
 import type { Prim, StaffLayout } from '@rosette/core';
 import { memo, useEffect, useRef } from 'react';
 
+import { follow } from './follow';
 import './StaffView.css';
 
 const MUSIC = "'Noto Music', 'Bravura Text', 'Apple Symbols', 'Segoe UI Symbol', serif";
@@ -48,9 +49,7 @@ function StaffView({ layout, cursor }: { layout: StaffLayout; cursor: EventCurso
       const svg = (lit[0] as SVGElement | undefined)?.ownerSVGElement ?? null;
       if (svg && svg !== line) {
         line = svg;
-        const r = svg.getBoundingClientRect();
-        if (r.top < 70 || r.bottom > innerHeight - 20)
-          svg.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        follow(svg, 70, 20);
       }
     });
   }, [cursor, layout]);

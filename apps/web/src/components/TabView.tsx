@@ -22,6 +22,7 @@ import {
 import { Fragment, memo, useEffect, useMemo, useRef } from 'react';
 
 import type { Player } from '../audio/player';
+import { follow } from './follow';
 import './TabView.css';
 
 const LINE = 13,
@@ -181,9 +182,7 @@ function TabView({ part, solution, width, showFingers, player, customBars, loop,
       if (scrolledTo !== e.system) {
         scrolledTo = e.system;
         const box = boxes.current[e.system];
-        const r = box?.getBoundingClientRect();
-        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (box && r && (r.top < 70 || r.bottom > innerHeight - 90)) box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+        if (box) follow(box);
       }
     });
   }, [player]);

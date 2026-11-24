@@ -7,6 +7,7 @@ import type { Measure } from '@rosette/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Player } from '../audio/player';
+import { follow } from './follow';
 import './SheetView.css';
 
 interface Props {
@@ -161,8 +162,7 @@ export default function SheetView({ xml, partId, measures, onsets, width, player
       m.hidden = false;
       if (s.y !== shownY) {
         shownY = s.y;
-        const r = m.getBoundingClientRect();
-        if (r.top < 70 || r.bottom > innerHeight - 90) m.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        follow(m);
       }
     });
   }, [player]);
