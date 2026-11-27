@@ -12,6 +12,7 @@ import FindPage from './pages/FindPage';
 import GuidePage from './pages/GuidePage';
 import HomePage from './pages/HomePage';
 import LandingPage from './pages/LandingPage';
+import LearningPage from './pages/LearningPage';
 import LibraryPage from './pages/LibraryPage';
 import LoginPage from './pages/LoginPage';
 import PiecePage from './pages/PiecePage';
@@ -110,6 +111,7 @@ export default function App() {
             <Route path="/pieces/:id" element={<PiecePage />} />
             <Route path="/practice" element={<PracticePage />} />
             <Route path="/progress" element={<ProgressPage />} />
+            <Route path="/learning" element={<LearningPage />} />
             <Route path="/find" element={<FindPage />} />
             {user.features.includes('split_book') && <Route path="/split" element={<SplitBookPage />} />}
             <Route path="/recordings" element={<RecordingsPage />} />

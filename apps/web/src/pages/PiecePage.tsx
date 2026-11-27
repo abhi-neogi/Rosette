@@ -479,6 +479,9 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
             <button className="libb" onClick={() => setLibrary(true)} aria-haspopup="dialog" title="Open another of your pieces (O)">
               <span aria-hidden="true">☰</span> Your pieces
             </button>
+            <Link className="btn sm" to={`/learning?piece=${piece.id}`} title="Note time spent learning this piece (kept apart from practice time)">
+              + Learning time
+            </Link>
 
           </div>
         )}

@@ -91,6 +91,9 @@ export default function ProgressPage() {
         <div className="eyebrow">Practice log</div>
         <h1>Progress</h1>
         <p className="muted">Daily practice, streaks, and how your tempo and scores are moving.</p>
+        <p className="small">
+          <Link to="/learning">Learning log →</Link> <span className="muted">time spent learning new pieces, kept apart from practice</span>
+        </p>
       </header>
       {!log.length ? (
         <div className="card pg-empty">

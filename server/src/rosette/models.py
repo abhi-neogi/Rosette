@@ -96,6 +96,24 @@ class PracticeSession(Base):
     __table_args__ = (Index("ix_practice_user_day", "user_id", "day"),)
 
 
+class LearningEntry(Base):
+    """Time spent learning a piece (reading it through, working out fingerings): a note in a log of its own, kept
+    apart from practice time, its graphs and its streaks."""
+
+    __tablename__ = "learning_log"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    day: Mapped[str] = mapped_column(String(10))  # the user's local day, "2026-11-24"
+    minutes: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(200))  # the piece's name (kept if the piece is removed)
+    piece_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+
+    __table_args__ = (Index("ix_learning_user_day", "user_id", "day"),)
+
+
 class UserPrefs(Base):
     """Settings that belong to the person, not a piece (the daily practice goal...)."""
 
