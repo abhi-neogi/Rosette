@@ -38,3 +38,8 @@
 .server-box summary { cursor: pointer; }
 .server-box form { margin-top: 10px; flex-wrap: nowrap; }
 .server-box input { flex: 1; min-width: 0; min-height: 40px; }
+.opt-list { display: flex; flex-direction: column; gap: 12px; }
+.check.opt { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; cursor: pointer; }
+.check.opt input { margin-top: 3px; width: 16px; height: 16px; }
+.check.opt > span { display: flex; flex-direction: column; gap: 2px; }
+.adm-options { margin-bottom: 16px; }

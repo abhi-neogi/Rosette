@@ -167,6 +167,8 @@ class UserRow(Base):
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     grants: Mapped[list] = mapped_column(JSON, default=list)
+    # the person's own choices for the app's options (api/options): {"home_messages": false}; missing = on
+    options: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # terms the person accepted in the app, and when (ms): {"imslp": 1794...}
     terms: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # billing later: a plan name and when it ends (ms); features list which plans include them
@@ -213,3 +215,14 @@ class SharedBook(Base):
     shared_by: Mapped[str] = mapped_column(String(32))
     shared_at: Mapped[int] = mapped_column(Integer, default=now_ms)
     rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SiteSetting(Base):
+    """Settings for the whole site, set by an admin: "options" -> {"home_messages": false} turns an option off for
+    everyone (api/options)."""
+
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)

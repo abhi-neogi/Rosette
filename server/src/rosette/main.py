@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, accounts
-from .api import admin, books, find, health, lists, me, pieces, practice, recordings
+from .api import admin, books, find, health, lists, me, options, pieces, practice, recordings
 from .config import Settings, get_settings
 from .db import Database, migrate
 from .services.imslp import open_sources
@@ -91,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(find.router)
     app.include_router(recordings.router)
     app.include_router(me.router)
+    app.include_router(options.router)
 
     # The built web app (production-like runs). In development Vite serves it and forwards /api here.
     dist = settings.web_dist

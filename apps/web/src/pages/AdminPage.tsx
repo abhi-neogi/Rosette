@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { adminDelete, adminResetPassword, adminUpdate, listUsers, useMe, type AdminUser, type Feature } from '../api/account';
+import OptionSwitches from '../components/OptionSwitches';
 import { toast } from '../components/Toaster';
 import './AccountPages.css';
 
@@ -23,6 +24,11 @@ export default function AdminPage() {
         <h1>Accounts</h1>
         <p className="muted">Everyone who uses this Rosette. Removing an account keeps its pieces, practice log and recordings.</p>
       </header>
+      <section className="card acct-form adm-options" aria-labelledby="admOptH">
+        <h2 id="admOptH">Options for everyone</h2>
+        <p className="muted small">Turned off here, an option is off for every account; each person can also turn it off for themselves.</p>
+        <OptionSwitches site />
+      </section>
       <div className="row adm-tools">
         <input type="search" placeholder="Find by name, username or email" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Find an account" />
         <span className="muted small">{q.data ? `${q.data.users.length} accounts` : ''}</span>

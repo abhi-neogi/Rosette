@@ -43,3 +43,14 @@
 .hm-great > div:first-child { flex: 1 1 360px; }
 .hm-great h2 { font: 600 28px var(--font-display); margin: 4px 0 0; }
 .hm-great p { margin: 4px 0; line-height: 1.5; }
+.hm-words {
+  position: relative; display: flex; flex-direction: column; gap: 8px; margin: -4px 0 18px; padding: 14px 16px 14px 14px;
+  border-left: 3px solid var(--accent); border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface);
+}
+.hm-word { display: grid; grid-template-columns: 22px 1fr; gap: 6px; margin: 0; line-height: 1.5; }
+.hm-word.cheer { font-size: 16px; }
+.hm-word.idea { font-size: 14.5px; color: var(--muted); }
+.hm-word a { color: var(--accent); white-space: nowrap; }
+.hm-word-mark { color: var(--accent); text-align: center; font-weight: 600; }
+.hm-words-off { position: absolute; top: 10px; right: 12px; font-size: 12px; color: var(--muted); }
+.hm-words .hm-word.cheer { padding-right: 56px; }

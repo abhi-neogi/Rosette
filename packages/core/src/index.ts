@@ -30,6 +30,7 @@ export * from './listen/wav';
 export * from './listen/rate';
 export * from './listen/learning';
 export * from './practice/progress';
+export * from './practice/messages';
 export * from './library/videoSync';
 export * from './library/bookSplit';
 export * from './listen/webm';

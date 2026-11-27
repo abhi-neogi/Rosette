@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 
 import { LEVELS, changePassword, getAuthOptions, googleUrl, unlinkGoogle, updateMe, useMe, type Me } from '../api/account';
 import { toast } from '../components/Toaster';
+import OptionSwitches from '../components/OptionSwitches';
 import './AccountPages.css';
 
 export default function ProfilePage() {
@@ -61,6 +62,10 @@ export default function ProfilePage() {
             ) : (
               <p className="muted small">Google sign-in isn’t set up on this server.</p>
             )}
+          </section>
+          <section className="card acct-form" aria-labelledby="optH" id="options">
+            <h2 id="optH">Options</h2>
+            <OptionSwitches />
           </section>
           {me.features.length > 0 && (
             <section className="card acct-form" aria-labelledby="fH">

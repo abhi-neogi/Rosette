@@ -1,12 +1,13 @@
 // Home, once signed in: today's practice against the goal and the streak, where you left off (the piece you opened
 // last, the exercise you practised last), quick ways in, and your recent pieces.
 
-import { fmtMinutes, summary, type PracticeSession } from '@rosette/core';
+import { fmtMinutes, homeMessages, summary, type PracticeSession } from '@rosette/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useMe } from '../api/account';
+import { useOptions } from '../api/options';
 import { listPieces } from '../api/pieces';
 import { getPracticeSettings, loadSessions } from '../api/practice';
 import { GREATS } from '../content/greats';
@@ -32,6 +33,8 @@ export default function HomePage() {
   const lastExercise = log ? [...log].filter((s) => s.book !== 'tabs').sort((a, b) => b.start - a.start)[0] : undefined;
   const great = GREATS[Math.floor(Date.now() / 86_400_000) % GREATS.length]; // one a day
   const first = (me.name || me.username).split(' ')[0];
+  const options = useOptions();
+  const words = log && options.data?.home_messages.on ? homeMessages(log, goal) : [];
 
   return (
     <div className="home">
@@ -41,6 +44,30 @@ export default function HomePage() {
           {greeting(new Date().getHours())}, {first}.
         </h1>
       </header>
+
+      {words.length > 0 && (
+        <section className="hm-words" aria-label="A word on your practice">
+          {words.map((m) => (
+            <p key={m.kind} className={'hm-word ' + m.kind}>
+              <span className="hm-word-mark" aria-hidden="true">
+                {m.kind === 'cheer' ? '♪' : '→'}
+              </span>
+              <span>
+                {m.text}
+                {m.to && m.kind === 'idea' && (
+                  <>
+                    {' '}
+                    <Link to={m.to}>{m.to.startsWith('/pieces/') ? 'Open it' : 'Practise'}</Link>
+                  </>
+                )}
+              </span>
+            </p>
+          ))}
+          <Link className="hm-words-off" to="/profile#options">
+            Turn off
+          </Link>
+        </section>
+      )}
 
       <div className="hm-grid">
         <section className="card hm-today" aria-labelledby="todayH">
