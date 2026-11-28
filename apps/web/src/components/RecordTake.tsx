@@ -223,8 +223,8 @@ export default function RecordTake({ M, context, onTake, onRecording, resultHost
   }
 
   /** throw away the take being recorded (a slip, a string that buzzed): nothing is rated or logged.
-   * `again`: start a new one straight away. */
-  function discard(again: boolean) {
+   * `again`: start a new one straight away; `why`: the message instead of the usual one. */
+  function discard(again: boolean, why?: string) {
     const r = run.current;
     if (!r || !rec.current) return;
     run.current = null;
@@ -237,9 +237,19 @@ export default function RecordTake({ M, context, onTake, onRecording, resultHost
     if (r.withClick) M.stop();
     onRec.current(false);
     setActive(false);
-    setState(again ? '' : 'Take discarded: nothing was rated or logged.');
+    setState(again ? '' : (why ?? 'Take discarded: nothing was rated or logged.'));
     if (again) void start();
   }
+  // a take the page was hidden during (the screen turned off, another app) has gaps or stopped: it can't be rated
+  const discardRef = useRef(discard);
+  discardRef.current = discard;
+  useEffect(() => {
+    const hidden = () =>
+      document.visibilityState === 'hidden' &&
+      discardRef.current(false, 'Take discarded: the screen turned off or the app was left, so it couldn’t be rated.');
+    document.addEventListener('visibilitychange', hidden);
+    return () => document.removeEventListener('visibilitychange', hidden);
+  }, []);
 
   // clicks out of the speakers and back in through the microphone: the delay to take off every take
   async function calibrate() {

@@ -6,6 +6,7 @@ import { dayKey, newSessionId, noteBpm, worthSaving, type PracticeSession, type 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { beaconSession, saveSession } from '../api/practice';
+import { useWakeLock } from './useWakeLock';
 
 export type SessionInfo = Omit<
   PracticeSession,
@@ -139,6 +140,9 @@ export function usePracticeTimer(onSaved?: (s: PracticeSession) => void): Practi
     render((x) => x + 1);
     return secs;
   }, [save]);
+
+  // the screen stays on while the timer runs (metronome, playback, a take, the manual timer)
+  useWakeLock(reasons.current.size > 0);
 
   return {
     session: session.current,

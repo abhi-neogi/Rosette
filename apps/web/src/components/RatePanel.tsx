@@ -197,8 +197,8 @@ export default function RatePanel(p: Props) {
   }
 
   /** throw away the take being recorded (a slip, a string that buzzed): nothing is rated or logged.
-   * `again`: start a new one straight away. */
-  function discard(again: boolean) {
+   * `again`: start a new one straight away; `why`: the reason, for the message. */
+  function discard(again: boolean, why?: string) {
     const r = runRef.current;
     if (!r || !rec.current) return;
     runRef.current = null; // first: the player stopping then doesn't finish (and rate) the take
@@ -210,9 +210,19 @@ export default function RatePanel(p: Props) {
     setRun(null);
     setMarks(0);
     p.onRecording(false);
-    setState(again ? '' : `${r.learn ? 'Session' : 'Take'} discarded: nothing was rated or logged.`);
+    setState(again ? '' : `${r.learn ? 'Session' : 'Take'} discarded: ${why ?? 'nothing was rated or logged.'}`);
     if (again) void start();
   }
+  // a take the page was hidden during (the screen turned off, another app) has gaps or stopped: it can't be rated
+  const discardRef = useRef(discard);
+  discardRef.current = discard;
+  useEffect(() => {
+    const hidden = () =>
+      document.visibilityState === 'hidden' &&
+      discardRef.current(false, 'the screen turned off or the app was left, so it couldn’t be rated.');
+    document.addEventListener('visibilitychange', hidden);
+    return () => document.removeEventListener('visibilitychange', hidden);
+  }, []);
 
   /** free learning: the pass just played ends here */
   function nextPass() {
