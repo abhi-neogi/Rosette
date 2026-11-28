@@ -196,6 +196,24 @@ export default function RatePanel(p: Props) {
     tick();
   }
 
+  /** throw away the take being recorded (a slip, a string that buzzed): nothing is rated or logged.
+   * `again`: start a new one straight away. */
+  function discard(again: boolean) {
+    const r = runRef.current;
+    if (!r || !rec.current) return;
+    runRef.current = null; // first: the player stopping then doesn't finish (and rate) the take
+    cancelAnimationFrame(raf.current);
+    if (level.current) level.current.style.width = '0';
+    rec.current.stop();
+    rec.current.close();
+    if (p.player.playing) p.player.stop();
+    setRun(null);
+    setMarks(0);
+    p.onRecording(false);
+    setState(again ? '' : `${r.learn ? 'Session' : 'Take'} discarded: nothing was rated or logged.`);
+    if (again) void start();
+  }
+
   /** free learning: the pass just played ends here */
   function nextPass() {
     const r = runRef.current;
@@ -449,6 +467,20 @@ export default function RatePanel(p: Props) {
             >
               {run ? '■ Stop' : kind === 'learn' ? '● Start the session' : '● Start recording'}
             </button>
+            {run && (
+              <>
+                <button className="btn" onClick={() => discard(true)} title="Throw this take away and start a new one">
+                  ↺ Start over
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => discard(false)}
+                  title="Stop and throw this take away: nothing is rated"
+                >
+                  ✕ Discard
+                </button>
+              </>
+            )}
             {run?.learn && run.mode === 'free' && (
               <button className="btn" onClick={nextPass}>
                 Next pass ⏎ <span className="muted small">({marks + 1} now)</span>

@@ -222,6 +222,25 @@ export default function RecordTake({ M, context, onTake, onRecording, resultHost
     }); // prettier-ignore
   }
 
+  /** throw away the take being recorded (a slip, a string that buzzed): nothing is rated or logged.
+   * `again`: start a new one straight away. */
+  function discard(again: boolean) {
+    const r = run.current;
+    if (!r || !rec.current) return;
+    run.current = null;
+    cancelAnimationFrame(raf.current);
+    if (meter.current) meter.current.style.width = '0';
+    if (note.current) note.current.textContent = '–';
+    rec.current.stop();
+    rec.current.close();
+    r.off?.();
+    if (r.withClick) M.stop();
+    onRec.current(false);
+    setActive(false);
+    setState(again ? '' : 'Take discarded: nothing was rated or logged.');
+    if (again) void start();
+  }
+
   // clicks out of the speakers and back in through the microphone: the delay to take off every take
   async function calibrate() {
     if (active || M.running) return toast('Stop the metronome first');
@@ -292,6 +311,20 @@ export default function RecordTake({ M, context, onTake, onRecording, resultHost
         >
           {active ? '■ Stop & rate' : '● Record a take'}
         </button>
+        {active && (
+          <>
+            <button className="btn" onClick={() => discard(true)} title="Throw this take away and start a new one">
+              ↺ Start over
+            </button>
+            <button
+              className="btn"
+              onClick={() => discard(false)}
+              title="Stop and throw this take away: nothing is rated"
+            >
+              ✕ Discard
+            </button>
+          </>
+        )}
         <label className="check small">
           <input
             type="checkbox"
