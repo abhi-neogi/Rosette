@@ -109,8 +109,13 @@ export default function RecordTake({ M, context, onTake, onRecording, resultHost
     }
   }
 
+  const starting = useRef(false);
   async function start() {
-    if (busy || !(await openMic())) return;
+    // a second tap while the first is still opening the microphone would start a second take over it
+    if (busy || run.current || starting.current) return;
+    starting.current = true;
+    const ok = await openMic().finally(() => (starting.current = false));
+    if (!ok || run.current) return;
     const ctx = M.ctx!;
     const r = {
       startedAt: ctx.currentTime,

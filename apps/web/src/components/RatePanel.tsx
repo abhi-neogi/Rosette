@@ -151,8 +151,18 @@ export default function RatePanel(p: Props) {
     [p.player], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const starting = useRef(false);
   async function start() {
-    if (busy || runRef.current) return;
+    // a second tap while the first is still opening the microphone would start a second take over it
+    if (busy || runRef.current || starting.current) return;
+    starting.current = true;
+    try {
+      await begin();
+    } finally {
+      starting.current = false;
+    }
+  }
+  async function begin() {
     const ctx = p.player.context;
     await ctx.resume();
     rec.current ??= new Recorder(ctx);

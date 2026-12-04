@@ -31,8 +31,14 @@ export class Recorder {
   label = '';
   constructor(readonly ctx: AudioContext) {}
 
-  async open() {
-    if (this.stream) return;
+  private opening: Promise<void> | null = null;
+  /** Open the microphone. Calls while it is opening share that one opening: two at once (a double tap on Start)
+   * would capture twice into the same take, every block written twice, and the take would sound twice as slow. */
+  open(): Promise<void> {
+    if (this.stream) return Promise.resolve();
+    return (this.opening ??= this.openNow().finally(() => (this.opening = null)));
+  }
+  private async openNow() {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     if (!loaded.has(this.ctx)) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
@@ -41,10 +47,11 @@ export class Recorder {
       loaded.add(this.ctx);
     }
     this.src = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, 'rec-proc');
-    this.node.port.onmessage = (e) => {
-      if (this.recording) this.chunks.push(e.data);
+    const node = new AudioWorkletNode(this.ctx, 'rec-proc');
+    node.port.onmessage = (e) => {
+      if (this.recording && this.node === node) this.chunks.push(e.data); // only the capture that's open now
     };
+    this.node = node;
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 4096;
     // the worklet only runs when connected to the output: through a silent gain
@@ -81,7 +88,10 @@ export class Recorder {
     } catch {
       /* already disconnected */
     }
+    if (this.node) this.node.port.onmessage = null;
     this.stream = null;
+    this.src = null;
+    this.node = null;
   }
   /** For the meter: level in dB and the note heard, if clear. */
   live(): { level: number; note: { name: string; cents: number } | null } | null {
