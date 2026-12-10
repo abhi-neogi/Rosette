@@ -184,9 +184,16 @@ function align(E: Ev[], D: HeardNote[], timed: boolean) {
       bt[i * W + j] = how;
     }
   }
+  // Stopping early is allowed: the score groups after the last one played cost almost nothing to leave out.
+  // At the full cost of a missed group, leaving them out at the end cost the same as skipping groups in between,
+  // so a take stopped after a few bars could be spread over the whole piece (by pitch alone, notes recur), which
+  // made the tempo several times too fast.
+  const GAP_TAIL = -0.1;
+  let end = n;
+  for (let k = 0; k < n; k++) if (dp[k * W + m] + (n - k) * GAP_TAIL > dp[end * W + m] + (n - end) * GAP_TAIL) end = k;
   const pairs: (number | null)[] = new Array(n).fill(null),
     extra: number[] = [];
-  let i = n,
+  let i = end,
     j = m;
   while (i > 0 || j > 0) {
     const how = bt[i * W + j];
@@ -422,19 +429,39 @@ export function ratePiece(take: { samples: Float32Array; sr: number }, events: S
     M.rhythm = mean(resid);
     M.tight = timed.filter((e) => Math.abs(e.dev!) <= tol * 1.4).length / Math.max(1, timed.length);
   }
-  // tempo bar by bar (quarter-note BPM)
+  // tempo bar by bar (quarter-note BPM), only where you were heard. Stopping after a few bars leaves the rest
+  // unplayed: the tempo map only carries on past your last note there, so those bars get no tempo of their own.
+  // The stretch you played is the longest run of heard notes without a gap of more than two bars: a few
+  // sounds well after you stopped (a string ringing on, a knock) don't stretch it.
   const bars = opts.bars;
-  const barBpm: { bar: string; idx: number; bpm: number }[] = [];
-  for (let b = 0; b < bars.length; b++) {
-    const B = bars[b],
-      a = map.at(B.start),
+  const heardQ = E.filter((e) => e.heard && e.status !== 'wrong').map((e) => e.q);
+  const barLen = median(bars.map((B) => B.length)) || 4;
+  let span: [number, number] | null = null;
+  for (let i = 0, from = 0; i < heardQ.length; i++) {
+    if (i + 1 < heardQ.length && heardQ[i + 1] - heardQ[i] <= 2 * barLen) continue;
+    const count = (k: [number, number]) => heardQ.filter((q) => q >= k[0] && q <= k[1]).length;
+    const run: [number, number] = [heardQ[from], heardQ[i]];
+    if (!span || count(run) > count(span)) span = run;
+    from = i + 1;
+  }
+  const heardIn = (B: Measure) => heardQ.some((q) => q >= B.start - 1e-6 && q < B.start + B.length - 1e-6);
+  let barBpm: { bar: string; idx: number; bpm: number }[] = [];
+  for (const B of bars) {
+    if (!span || !heardIn(B) || B.start < span[0] - 1e-6 || B.start > span[1] + 1e-6) continue;
+    const a = map.at(B.start),
       z = map.at(B.start + B.length);
     if (z > a) barBpm.push({ bar: B.number, idx: B.index, bpm: (60 * B.length) / (z - a) });
   }
+  // a bar at more than double or under half the tempo of the rest is a mismatch, not your playing
+  const mid = median(barBpm.map((x) => x.bpm));
+  barBpm = barBpm.filter((x) => x.bpm <= mid * 2 && x.bpm >= mid / 2);
+  // the last bar played is left out: where it ends is a guess when nothing follows it
   const coreBpm = barBpm.slice(0, Math.max(1, barBpm.length - 1)).map((x) => x.bpm);
-  M.bpm = Math.round(median(coreBpm));
-  M.bpmLow = Math.round(Math.min(...coreBpm));
-  M.bpmHigh = Math.round(Math.max(...coreBpm));
+  if (coreBpm.length) {
+    M.bpm = Math.round(median(coreBpm));
+    M.bpmLow = Math.round(Math.min(...coreBpm));
+    M.bpmHigh = Math.round(Math.max(...coreBpm));
+  }
   M.tempoCv = coreBpm.length > 2 ? sd(coreBpm) / mean(coreBpm) : 0;
 
   // ----- tone -----
