@@ -244,8 +244,14 @@ export function fixImpliedTriplets(doc: Document): number {
 }
 
 /**
- * Recognition sometimes invents a time signature change mid-piece (a 4/4 in a waltz). If the bars after a
- * change nearly all still hold exactly the old bar's worth of music, the change is dropped.
+ * Recognition sometimes misreads a time signature, or misses it, so the piece reads as 4/4.
+ *
+ * At the start: if most bars up to the next change hold the same amount of music, and the signature (or 4/4, when
+ * there is none) doesn't fit them, the signature becomes what they hold: a 3/4 whose bars hold two quarters is 2/4,
+ * and a missing one over bars of three eighths is 3/8.
+ *
+ * Mid-piece, recognition sometimes invents a change (a 4/4 in a waltz). If the bars after a change nearly all still
+ * hold exactly the old bar's worth of music, the change is dropped.
  */
 export function fixTimeSignatures(doc: Document): number {
   let fixed = 0;
@@ -272,8 +278,9 @@ export function fixTimeSignatures(doc: Document): number {
       }
       return { quarters: max / divisions, time };
     });
-    let prev: Element | null = null;
     const q = (el: Element) => (positive(el, 'beats', 4) * 4) / positive(el, 'beat-type', 4);
+    fixed += fixOpening(doc, ms, info, q);
+    let prev: Element | null = null;
     for (let i = 0; i < ms.length; i++) {
       const t = info[i].time;
       if (!t) continue;
@@ -294,4 +301,80 @@ export function fixTimeSignatures(doc: Document): number {
     }
   }
   return fixed;
+}
+
+const COMMON = ['2/4', '3/4', '4/4', '2/2', '3/2', '3/8', '6/8', '9/8', '12/8'];
+const ATTR_AFTER_TIME = [
+  'staves',
+  'part-symbol',
+  'instruments',
+  'clef',
+  'staff-details',
+  'transpose',
+  'for-part',
+  'directive',
+  'measure-style',
+];
+
+/** The opening time signature, from what the bars hold (see fixTimeSignatures). */
+function fixOpening(
+  doc: Document,
+  ms: Element[],
+  info: { quarters: number; time: Element | null }[],
+  q: (el: Element) => number,
+): number {
+  if (!ms.length) return 0;
+  let end = 1;
+  while (end < ms.length && !info[end].time) end++;
+  // the first bar may be a pickup and the last one short: neither says what a bar holds
+  const body = info.slice(1, end - 1);
+  if (body.length < 4) return 0;
+  const counts = new Map<number, number>();
+  for (const x of body)
+    if (x.quarters > EPS)
+      counts.set(Math.round(x.quarters * 48) / 48, (counts.get(Math.round(x.quarters * 48) / 48) ?? 0) + 1);
+  const [held, n] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+  const time = info[0].time;
+  const stated = time ? q(time) : 4;
+  const fit = body.filter((x) => Math.abs(x.quarters - stated) < EPS).length;
+  if (Math.abs(held - stated) < EPS || n < body.length * 0.6 || n < fit * 2) return 0;
+  // half as much again as written is triplets read as plain notes (twelve triplet eighths are six quarters):
+  // the triplet repair fixes those bars, and needs the signature as written
+  if (Math.abs(held - stated * 1.5) < EPS) return 0;
+  // the same kind of beat as written when it fits (a 3/4 read for 2/4), else quarters, else eighths...
+  const given = time ? positive(time, 'beat-type', 4) : 4;
+  const beatType = [given, 4, 8, 16].find(
+    (d) => Number.isInteger(Math.round(held * d * 1e6) / 4e6) && (held * d) / 4 >= 1,
+  );
+  if (!beatType) return 0;
+  const beats = String(Math.round((held * beatType) / 4));
+  if (!COMMON.includes(`${beats}/${beatType}`)) return 0; // a 5/4 or 7/8 from bars read wrongly isn't likely
+  setOpeningTime(doc, ms[0], +beats, beatType);
+  return 1;
+}
+
+/** Give a part's first bar this time signature: the one it has is changed, or one is added. */
+export function setOpeningTime(doc: Document, m: Element, beats: number, beatType: number) {
+  let attrs = kid(m, 'attributes');
+  const time = kid(attrs, 'time');
+  if (time) {
+    kid(time, 'beats')!.textContent = String(beats);
+    kid(time, 'beat-type')!.textContent = String(beatType);
+    time.removeAttribute('symbol'); // a "C" or cut-C sign is no longer what it says
+    return;
+  }
+  if (!attrs) {
+    attrs = doc.createElement('attributes');
+    m.insertBefore(attrs, m.firstElementChild);
+  }
+  const t = doc.createElement('time');
+  for (const [tag, v] of [
+    ['beats', beats],
+    ['beat-type', beatType],
+  ] as const) {
+    const e = doc.createElement(tag);
+    e.textContent = String(v);
+    t.appendChild(e);
+  }
+  attrs.insertBefore(t, Array.from(attrs.children).find((c) => ATTR_AFTER_TIME.includes(c.tagName)) ?? null);
 }

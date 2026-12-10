@@ -137,6 +137,49 @@ describe('repairs (recognised scores)', () => {
     expect(s.parts[0].measures.every((m) => m.beats === 3)).toBe(true);
   });
 
+  it('gives a piece the time signature its bars hold when recognition missed it or misread it', () => {
+    const eighths = (x: string) => [x, x, x].map((p) => note({ pitch: p, dur: 1, type: 'eighth' })).join('');
+    const tune = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4'];
+    // bars of three eighths and no time signature at all (read as 4/4): 3/8
+    const missing = score({ divisions: 2, bars: tune.map(eighths) }).replace(/<time>.*?<\/time>/, '');
+    const a = parseMusicXml(missing, { repair: true });
+    expect(a.parts[0].measures.every((m) => m.beats === 3 && m.beatType === 8 && m.length === 1.5)).toBe(true);
+    expect(a.parts[0].measures.filter((m) => m.suspect)).toHaveLength(0);
+    // a 3/4 whose bars hold two quarters: 2/4
+    const two = (x: string) => q(x) + q(x);
+    const b = parseMusicXml(score({ beats: 3, bars: tune.map(two) }), { repair: true });
+    expect(b.timesFixed).toBe(1);
+    expect(b.parts[0].measures.every((m) => m.beats === 2 && m.beatType === 4)).toBe(true);
+    // only with recognition's repairs: a file as written is played as written
+    expect(parseMusicXml(score({ beats: 3, bars: tune.map(two) })).parts[0].measures[1].beats).toBe(3);
+  });
+
+  it('leaves the time signature alone when the bars hold triplets read as plain notes, or don’t agree', () => {
+    // 4/4 bars of twelve eighths: triplets without their marks, which the triplet repair fixes in 4/4
+    const twelve = (x: string) => Array.from({ length: 12 }, () => note({ pitch: x, dur: 1, type: 'eighth' })).join('');
+    const t = parseMusicXml(score({ divisions: 2, bars: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4'].map(twelve) }), {
+      repair: true,
+    });
+    expect(t.parts[0].measures.every((m) => m.beats === 4 && m.beatType === 4)).toBe(true);
+    // bars of all sorts of lengths: no one length to go by
+    const lens = [2, 3, 1, 4, 2, 3, 1];
+    const mixed = score({ bars: lens.map((n) => Array.from({ length: n }, () => q('C4')).join('')) });
+    expect(parseMusicXml(mixed, { repair: true }).parts[0].measures.every((m) => m.beats === 4)).toBe(true);
+  });
+
+  it('uses the time signature the reader gives, when the file has it wrong', () => {
+    // a 12/8 read as 4/4: twelve eighths a bar look like triplets without their marks
+    const twelve = (x: string) => Array.from({ length: 12 }, () => note({ pitch: x, dur: 1, type: 'eighth' })).join('');
+    const xml = score({ divisions: 2, bars: ['C4', 'D4', 'E4', 'F4'].map(twelve) });
+    const s = parseMusicXml(xml, { repair: true, time: { beats: 12, beatType: 8 } });
+    expect(s.tripletsFixed).toBe(0);
+    expect(s.parts[0].measures.every((m) => m.beats === 12 && m.beatType === 8 && m.length === 6)).toBe(true);
+    expect(s.parts[0].measures.filter((m) => m.suspect)).toHaveLength(0);
+    // a file with no time signature gets one
+    const none = parseMusicXml(xml.replace(/<time>.*?<\/time>/, ''), { time: { beats: 12, beatType: 8 } });
+    expect(none.parts[0].measures[0].beats).toBe(12);
+  });
+
   it('takes a bar from another reading when it is healthier', () => {
     const good = score({ bars: [q('C4') + q('D4') + q('E4') + q('F4'), q('G4') + q('A4') + q('B4') + q('C5')] });
     const bad = score({ bars: [q('C4') + q('D4') + q('E4') + q('F4'), q('G4', { dur: 2 })] }); // bar 2 is missing notes

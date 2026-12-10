@@ -2,7 +2,7 @@
 
 import { kid, kids, num, positive, txt } from './dom';
 import { mergeReadings } from './merge';
-import { fixImpliedTriplets, fixTimeSignatures } from './repairs';
+import { fixImpliedTriplets, fixTimeSignatures, setOpeningTime } from './repairs';
 import type { Articulation, Expression, Measure, Note, OctaveMode, Part, Score, Segment } from './types';
 
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -15,11 +15,17 @@ export interface ParseOptions {
   triplets?: boolean;
   /** Other readings of the same PDF; the best version of each bar is used. */
   alternates?: string[];
+  /** The time signature the piece starts in, when the file has it wrong (set by the reader, from the printed
+   * score): it replaces the opening one before anything else is read or repaired. */
+  time?: { beats: number; beatType: number } | null;
 }
 
 export function parseMusicXml(xml: string, opts: ParseOptions = {}): Score {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('This file is not valid MusicXML');
+  if (opts.time)
+    for (const m of Array.from(doc.querySelectorAll('score-partwise > part > measure:first-of-type')))
+      setOpeningTime(doc, m, opts.time.beats, opts.time.beatType);
   const timesFixed = opts.repair && opts.triplets !== false ? fixTimeSignatures(doc) : 0;
   const tripletsFixed = opts.repair && opts.triplets !== false ? fixImpliedTriplets(doc) : 0;
   const barsFromOthers = opts.repair && opts.alternates ? mergeReadings(doc, opts.alternates) : 0;

@@ -24,6 +24,17 @@ export interface PieceSettings extends FingeringSettings {
   follow: number;
   /** playback tempo, quarter notes per minute */
   bpm: number;
+  /** the time signature the piece starts in, chosen when it was read wrong ("12/8"); '' = as read */
+  time: string;
+}
+
+/** The time signatures offered when a piece was read with the wrong one. */
+export const TIMES = ['2/4', '3/4', '4/4', '2/2', '3/2', '6/4', '3/8', '6/8', '9/8', '12/8'];
+/** "12/8" -> { beats: 12, beatType: 8 }; anything else (as read) -> null */
+export function parseTime(t: unknown): { beats: number; beatType: number } | null {
+  if (typeof t !== 'string' || !TIMES.includes(t)) return null;
+  const [beats, beatType] = t.split('/').map(Number);
+  return { beats, beatType };
 }
 
 const STYLES_OK = new Set(['balanced', 'easy', 'position', 'warm']);
@@ -46,6 +57,7 @@ export function readSettings(raw: Record<string, unknown> | null | undefined, fa
     part: num('part', 0, 99, 0),
     follow: num('follow', 0, 64, 0),
     bpm: num('bpm', 20, 300, defaultBpm),
+    time: parseTime(r.time) ? (r.time as string) : '',
   };
 }
 

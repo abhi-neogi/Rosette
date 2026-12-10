@@ -27,6 +27,7 @@ import {
   getScoreFiles,
   removePiece,
   rereadPiece,
+  saveEdits,
   updatePiece,
   type Piece,
   type PieceEdits,
@@ -41,7 +42,7 @@ import TabView, { type BarAction } from '../components/TabView';
 import { toast } from '../components/Toaster';
 import { usePracticeTimer } from '../hooks/usePracticeTimer';
 import { usePref } from '../hooks/usePref';
-import { useTabEditor } from '../hooks/useTabEditor';
+import { parseTime, TIMES, useTabEditor } from '../hooks/useTabEditor';
 import { useWidth } from '../hooks/useWidth';
 import './PiecePage.css';
 
@@ -53,7 +54,11 @@ async function loadScore(p: Piece): Promise<{ score: Score; xml: string; edits: 
   const [files, edits] = await Promise.all([getScoreFiles(p), getEdits(p.id).catch(() => null)]);
   const xml = await loadMusicXml(files.score);
   const alternates = await Promise.all(files.readings.map(loadMusicXml));
-  const score = parseMusicXml(xml, { repair: p.fromOmr, alternates: alternates.length ? alternates : undefined });
+  const score = parseMusicXml(xml, {
+    repair: p.fromOmr,
+    alternates: alternates.length ? alternates : undefined,
+    time: parseTime(edits?.settings?.time), // chosen in Settings when the file has it wrong
+  });
   guitarParts(score);
   if (!score.parts.length) throw new Error('No notes were found in this score.');
   // a score whose timing couldn't be worked out would leave the fingering search running until the tab gives up
@@ -353,6 +358,17 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
     setSelected(null);
     ed.set(c);
   };
+  // the time signature decides where every bar starts: save it, then open the piece again with it
+  const changeTime = async (time: string) => {
+    change({ time });
+    try {
+      await saveEdits(piece.id, { settings: { ...ed.settings, time } });
+    } catch (e) {
+      toast('Couldn’t save the time signature: ' + (e as Error).message);
+      return;
+    }
+    void qc.invalidateQueries({ queryKey: ['score', piece.id] });
+  };
 
   const onBar = (action: BarAction, bar: number) => {
     setSelected(null);
@@ -643,6 +659,20 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
                   <option key={k} value={k}>
                     {OCTAVES[k]}
                   </option>
+                ))}
+              </select>
+            </label>
+            <label title="Change it if the piece was read with the wrong time signature: check the printed score">
+              Time signature
+              <select value={settings.time} onChange={(e) => void changeTime(e.target.value)}>
+                <option value="">
+                  As read
+                  {settings.time
+                    ? ''
+                    : ` (${score.parts[0].measures[0]?.beats}/${score.parts[0].measures[0]?.beatType})`}
+                </option>
+                {TIMES.map((t) => (
+                  <option key={t}>{t}</option>
                 ))}
               </select>
             </label>
