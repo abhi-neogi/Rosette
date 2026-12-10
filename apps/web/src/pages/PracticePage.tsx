@@ -39,6 +39,7 @@ import { getPracticeSettings, loadSessions, putPracticeSettings } from '../api/p
 import { Metronome, type ClickSound, type Tick } from '../audio/metronome';
 import BookViewer from '../components/BookViewer';
 import BooksDialog, { type BooksView } from '../components/BooksDialog';
+import BpmInput from '../components/BpmInput';
 import Generator from '../components/Generator';
 import RecordTake, { type TakeContext } from '../components/RecordTake';
 import { toast } from '../components/Toaster';
@@ -564,14 +565,7 @@ export default function PracticePage() {
             <h2 id="metH">Metronome</h2>
             <div className="metro-top">
               <div className="bpm">
-                <input
-                  type="number"
-                  min={20}
-                  max={300}
-                  value={prefs.bpm}
-                  aria-label="Beats per minute"
-                  onChange={(e) => setBpm(+e.target.value)}
-                />
+                <BpmInput value={prefs.bpm} label="Beats per minute" onChange={setBpm} />
                 <span className="unit">BPM</span>
                 <span className="tname">{tempoName(prefs.bpm)}</span>
               </div>

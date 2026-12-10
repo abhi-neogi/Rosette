@@ -35,6 +35,7 @@ import {
 import { Player } from '../audio/player';
 import BarEditorDialog from '../components/BarEditorDialog';
 import BarInput from '../components/BarInput';
+import BpmInput from '../components/BpmInput';
 import LibraryDrawer from '../components/LibraryDrawer';
 import NotePopover from '../components/NotePopover';
 import Performances, { type PerformancesHandle } from '../components/Performances';
@@ -885,14 +886,7 @@ function Workspace({ piece, score, xml, edits, onRenamed }: WorkspaceProps) {
           )}
           <label className="tempo">
             <span className="small muted">♩ =</span>
-            <input
-              type="number"
-              min={20}
-              max={300}
-              value={bpm}
-              aria-label="Tempo (beats per minute)"
-              onChange={(e) => setBpm(Math.max(20, Math.min(300, +e.target.value || 80)))}
-            />
+            <BpmInput value={bpm} label="Tempo (beats per minute)" onChange={setBpm} />
           </label>
           <input className="tempo-slider" type="range" min={20} max={240} value={bpm} aria-label="Tempo" onChange={(e) => setBpm(+e.target.value)} />
           <select className="expr" value={expression} aria-label="Expression" onChange={(e) => setExpression(e.target.value as ExpressionName)}>
