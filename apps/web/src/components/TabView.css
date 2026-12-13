@@ -1,39 +1,39 @@
 .tabview { display: flex; flex-direction: column; gap: 4px; }
 .tabview .sys { background: var(--paper); border-radius: 8px; color: var(--paper-ink); }
 .tabview svg { display: block; max-width: 100%; height: auto; overflow: visible; font-family: var(--font-mono); }
-.tabview .str { stroke: #8a8073; stroke-width: 0.8; }
-.tabview .bar { stroke: #1d1a16; stroke-width: 1.2; }
+.tabview .str { stroke: var(--paper-faint); stroke-width: 0.8; }
+.tabview .bar { stroke: var(--paper-ink); stroke-width: 1.2; }
 .tabview .bar.end { stroke-width: 1; }
-.tabview .tabclef { font: 600 13px var(--font-body); fill: #6d6458; }
+.tabview .tabclef { font: 600 13px var(--font-body); fill: var(--paper-muted); }
 .tabview .fbg { fill: var(--paper); }
-.tabview .fret { font-size: 12.5px; font-weight: 600; fill: #1d1a16; text-anchor: middle; dominant-baseline: central; }
-.tabview .tie .fret { fill: #8a8073; font-weight: 400; }
+.tabview .fret { font-size: 12.5px; font-weight: 600; fill: var(--paper-ink); text-anchor: middle; dominant-baseline: central; }
+.tabview .tie .fret { fill: var(--paper-faint); font-weight: 400; }
 .tabview .bad .fret { fill: var(--bad); }
-.tabview .fing { font-size: 8.5px; fill: #b4532a; }
-.tabview .pos { font: italic 600 11px var(--font-display); fill: #6d6458; }
-.tabview .mnum { font-size: 11px; fill: #6d6458; }
+.tabview .fing { font-size: 8.5px; fill: var(--paper-accent); }
+.tabview .pos { font: italic 600 11px var(--font-display); fill: var(--paper-muted); }
+.tabview .mnum { font-size: 11px; fill: var(--paper-muted); }
 .tabview .barnum { cursor: pointer; }
-.tabview .barnum:hover .mnum, .tabview .barnum:focus-visible .mnum { fill: #b4532a; font-weight: 600; }
+.tabview .barnum:hover .mnum, .tabview .barnum:focus-visible .mnum { fill: var(--paper-accent); font-weight: 600; }
 .tabview .hit { fill: transparent; }
 
-.tabview g:focus-visible { outline: 2px solid #b4532a; outline-offset: 1px; }
-.tabview .stem { stroke: #1d1a16; stroke-width: 1; }
-.tabview .beam, .tabview .dot { fill: #1d1a16; }
-.tabview .cursor { stroke: #b4532a; stroke-width: 2; opacity: 0.8; }
-.tabview .loopbg { fill: rgb(180 83 42 / 0.1); }
-.tabview .barnum.custom .mnum { fill: #b4532a; font-weight: 600; }
+.tabview g:focus-visible { outline: 2px solid var(--paper-accent); outline-offset: 1px; }
+.tabview .stem { stroke: var(--paper-ink); stroke-width: 1; }
+.tabview .beam, .tabview .dot { fill: var(--paper-ink); }
+.tabview .cursor { stroke: var(--paper-accent); stroke-width: 2; opacity: 0.8; }
+.tabview .loopbg { fill: color-mix(in srgb, var(--paper-accent) 10%, transparent); }
+.tabview .barnum.custom .mnum { fill: var(--paper-accent); font-weight: 600; }
 .tabview .bar-act { cursor: pointer; }
-.tabview .bar-act rect { fill: transparent; stroke: #d8cebf; }
-.tabview .bar-act text { font: 13px var(--font-body); fill: #6d6458; text-anchor: middle; }
-.tabview .bar-act:hover rect, .tabview .bar-act:focus-visible rect { fill: #f6e3d6; stroke: #b4532a; }
-.tabview .bar-act.reset text { fill: #b4532a; }
-.tabview .bar-act.warn text { fill: #b3261e; }
+.tabview .bar-act rect { fill: transparent; stroke: var(--paper-line); }
+.tabview .bar-act text { font: 13px var(--font-body); fill: var(--paper-muted); text-anchor: middle; }
+.tabview .bar-act:hover rect, .tabview .bar-act:focus-visible rect { fill: var(--paper-accent-soft); stroke: var(--paper-accent); }
+.tabview .bar-act.reset text { fill: var(--paper-accent); }
+.tabview .bar-act.warn text { fill: var(--paper-bad); }
 .tabview .note { cursor: pointer; }
-.tabview .note:hover .fbg, .tabview .note:focus-visible .fbg { fill: #f6e3d6; }
-.tabview .note.sel .fbg { fill: #b4532a; }
-.tabview .note.sel .fret { fill: #fff6e9; }
-.tabview .note.edited .fret { fill: #2457a6; }
-.tabview .note.added .fret { fill: #2e7d4f; }
+.tabview .note:hover .fbg, .tabview .note:focus-visible .fbg { fill: var(--paper-accent-soft); }
+.tabview .note.sel .fbg { fill: var(--paper-accent); }
+.tabview .note.sel .fret { fill: var(--paper-accent-ink); }
+.tabview .note.edited .fret { fill: var(--paper-edited); }
+.tabview .note.added .fret { fill: var(--paper-good); }
 @media print {
   .tabview .bar-act, .tabview .cursor, .tabview .loopbg { display: none; }
   .tabview .sys { break-inside: avoid; }

@@ -17,11 +17,10 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; align-items: center;
 }
-.rc-badge { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font: 700 20px var(--font-mono); color: #fff; background: var(--muted); }
+.rc-badge { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font: 700 20px var(--font-mono); color: var(--on-rate); background: var(--muted); }
 .rc-badge.good { background: var(--good); }
 .rc-badge.fair { background: var(--fair); }
 .rc-badge.poor { background: var(--bad); }
-@media (prefers-color-scheme: dark) { .rc-badge { color: #14110d; } }
 .rc-nm { font-weight: 600; }
 .rc-edit { all: unset; cursor: pointer; color: var(--muted); margin-left: 8px; padding: 0 4px; }
 .rc-edit:hover, .rc-edit:focus-visible { color: var(--accent); }

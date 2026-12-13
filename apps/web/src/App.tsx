@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 import { logout, safeNext, useMe, type Me } from './api/account';
@@ -22,6 +22,9 @@ import ProgressPage from './pages/ProgressPage';
 import RecordingsPage from './pages/RecordingsPage';
 import SplitBookPage from './pages/SplitBookPage';
 import './App.css';
+
+// trying colours and fonts: admins only for now, and loaded only for them
+const ThemeLab = lazy(() => import('./themelab/ThemeLab'));
 
 export default function App() {
   const me = useMe();
@@ -143,6 +146,11 @@ export default function App() {
         <a href="https://github.com/Audiveris/audiveris">Audiveris</a>.
       </footer>
       <Toaster />
+      {user?.role === 'admin' && (
+        <Suspense fallback={null}>
+          <ThemeLab />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -1,41 +1,66 @@
 /* Design tokens. Light by default, dark when the device asks for it.
    Mobile first: base styles are for a phone; wider screens add to them. */
 :root {
-  --bg: #f7f1e8;
-  --surface: #fffcf6;
-  --ink: #1d1a16;
-  --muted: #6d6458;
-  --line: #e2d8c8;
-  --accent: #b4532a;
-  --accent-ink: #fff6e9;
-  --accent-soft: #f6e3d6;
+  --bg: #f9f0e9;
+  --surface: #fffcf8;
+  --ink: #1e1a16;
+  --muted: #6f6359;
+  --line: #e5d7c9;
+  --accent: #b64e44;
+  --accent-ink: #fff5ed;
+  --accent-soft: #f8e2d9;
   --bad: #b3261e;
   --good: #2e7d4f;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236d6458' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236f6359' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --fair: #b7791f;
-  --paper: #fffcf6;
-  --paper-ink: #1d1a16;
+  --paper: #fffcf8;
+  --paper-ink: #1e1a16;
+  /* notation is printed on --paper in both light and dark mode, so it has its own inks that stay dark-on-light */
+  --paper-muted: #6f6359;
+  --paper-faint: #8c7f74;
+  --paper-line: #dbcdc0;
+  --paper-accent: #b64e44;
+  --paper-accent-soft: #f8e2d9;
+  --paper-accent-ink: #fff5ed;
+  --paper-bad: #b3261e;
+  --paper-good: #2e7d4f;
+  --paper-edited: #2457a6;
+  /* text on a good / fair / poor score badge */
+  --on-rate: #fff;
+  /* the practice calendar: one hue, light to dark */
+  --heat0: #eee3d8;
+  --heat1: #f5cbbc;
+  --heat2: #e79c87;
+  --heat3: #cf6d5a;
+  --heat4: #ab433b;
   --radius: 12px;
   --tap: 44px; /* smallest comfortable touch target */
-  --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Bodoni Moda', Georgia, serif;
+  --font-body: 'Source Sans 3 Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Cormorant Garamond Variable', Georgia, serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15120f;
-    --surface: #1f1b17;
-    --ink: #f2ebe0;
-    --muted: #a99e8f;
-    --line: #3a332b;
-    --accent: #e0835a;
-    --accent-ink: #1d1a16;
-    --accent-soft: #3b271d;
+    --surface: #201b18;
+    --ink: #f4eae1;
+    --muted: #ac9d90;
+    --line: #3b322c;
+    --accent: #e37e6e;
+    --accent-ink: #1e1a16;
+    --accent-soft: #3c2621;
     --bad: #f2867d;
     --good: #7fd19b;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a99e8f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23ac9d90' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --fair: #e0b04a;
+    --on-rate: #15110d;
+    /* dim to bright */
+    --heat0: #2d2622;
+    --heat1: #5c332c;
+    --heat2: #8e483b;
+    --heat3: #c56452;
+    --heat4: #f69077;
     color-scheme: dark;
   }
 }

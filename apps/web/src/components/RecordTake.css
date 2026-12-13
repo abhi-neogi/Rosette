@@ -15,13 +15,12 @@
 
 .rt-result { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .rt-top { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-.rt-score { width: 92px; height: 92px; border-radius: 16px; display: grid; place-content: center; text-align: center; color: #fff; }
+.rt-score { width: 92px; height: 92px; border-radius: 16px; display: grid; place-content: center; text-align: center; color: var(--on-rate); }
 .rt-score b { font: 700 34px var(--font-mono); line-height: 1; }
 .rt-score span { font-size: 12.5px; margin-top: 4px; }
 .rt-score.good { background: var(--good); }
 .rt-score.fair { background: var(--fair); }
 .rt-score.poor { background: var(--bad); }
-@media (prefers-color-scheme: dark) { .rt-score { color: #14110d; } }
 .rt-subs { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; }
 .rt-sub { display: grid; grid-template-columns: 9ch 1fr 3ch; gap: 8px; align-items: center; font-size: 14px; }
 .rt-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
