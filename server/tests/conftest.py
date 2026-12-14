@@ -23,9 +23,10 @@ def settings(tmp_path):
     if not db_name.endswith("_test"):
         raise RuntimeError(f"ROSETTE_TEST_DATABASE_URL must name a *_test dataabse, not {db_name!r}")
 
-    #Empty schema for each test. Migration is run after this
+    # Empty schema for each test. Migration is run after this
     engine = create_engine(test_db_url)
     with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '5s'"))
         conn.execute(text("DROP SCHEMA public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
     engine.dispose()

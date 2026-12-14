@@ -67,69 +67,94 @@ class Recognizer:
         self.pool.shutdown(wait=False, cancel_futures=True)
 
     def _run(self, piece_id: str) -> None:
+        # 1. Read: copy out what the work needs, then let the session (and its transaction) go
         with self.sessions() as s:
             piece = s.get(Piece, piece_id)
             if not piece or piece.status != "reading":
                 return
-            data = self.blobs.get(piece.original_key)
-            ext = PurePosixPath(piece.original_name).suffix.lower()
-            folder = piece.original_key.rsplit("/", 1)[0]
-            try:
-                readings = self.reader(self.settings, data, ext, None)
-                if self.stopping:
-                    return
-                main, others = readings[0], readings[1:]
-                piece.score_key = f"{folder}/score.mxl"
-                self.blobs.put(piece.score_key, main.mxl, "application/vnd.recordare.musicxml")
-                keys = []
-                for r in others:
-                    key = f"{folder}/reading-{r.dpi}.mxl"
-                    self.blobs.put(key, r.mxl, "application/vnd.recordare.musicxml")
-                    keys.append(key)
-                piece.reading_keys = keys
-                piece.movements = main.movements
-                piece.status, piece.error = "ready", None
-                log.info("piece %s read (%d readings)", piece_id, len(readings))
-            except Unreadable as e:
-                piece.status, piece.error = "failed", unreadable_message(e.quality, photos=_from_photos(piece))
-                log.info("piece %s unreadable: %s", piece_id, e.quality)
-            except RecognitionError as e:
-                piece.status, piece.error = "failed", str(e)
-            except Exception:
-                if self.stopping:
-                    return
-                log.exception("recognition of piece %s failed", piece_id)
-                piece.status, piece.error = "failed", "Something went wrong while reading this file."
+            key, name = piece.original_key, piece.original_name
+            photos = _from_photos(piece)
+
+        # 2. Work: no database connection is held while Audiveris runs
+        data = self.blobs.get(key)
+        ext = PurePosixPath(name).suffix.lower()
+        folder = key.rsplit("/", 1)[0]
+        try:
+            readings = self.reader(self.settings, data, ext, None)
+            if self.stopping:
+                return
+            main, others = readings[0], readings[1:]
+            score_key = f"{folder}/score.mxl"
+            self.blobs.put(score_key, main.mxl, "application/vnd.recordare.musicxml")
+            keys = []
+            for r in others:
+                k = f"{folder}/reading-{r.dpi}.mxl"
+                self.blobs.put(k, r.mxl, "application/vnd.recordare.musicxml")
+                keys.append(k)
+            result = {"score_key": score_key, "reading_keys": keys, "movements": main.movements,
+                      "status": "ready", "error": None}  # fmt: skip
+            log.info("piece %s read (%d readings)", piece_id, len(readings))
+        except Unreadable as e:
+            result = {"status": "failed", "error": unreadable_message(e.quality, photos=photos)}
+            log.info("piece %s unreadable: %s", piece_id, e.quality)
+        except RecognitionError as e:
+            result = {"status": "failed", "error": str(e)}
+        except Exception:
+            if self.stopping:
+                return
+            log.exception("recognition of piece %s failed", piece_id)
+            result = {"status": "failed", "error": "Something went wrong while reading this file."}
+
+        # 3. Save: a fresh, short transaction, and only if the piece is still waiting for this result
+        with self.sessions() as s:
+            piece = s.get(Piece, piece_id)
+            if not piece or piece.status != "reading":
+                return  # deleted or restarted meanwhile: this result is stale
+            for field, value in result.items():
+                setattr(piece, field, value)
             s.commit()
 
     def _reread(self, piece_id: str) -> None:
         """Read a PDF again at the resolutions other than the first; keep them as extra readings.
         The score already shown stays as it is, so the user's choices still fit it."""
+        # 1. Read
         with self.sessions() as s:
             piece = s.get(Piece, piece_id)
             if not piece or not piece.rereading:
                 return
-            data = self.blobs.get(piece.original_key)
-            folder = piece.original_key.rsplit("/", 1)[0]
-            try:
-                got = self.reader(self.settings, data, ".pdf", tuple(self.settings.omr_dpis[1:]))
-                if self.stopping:
-                    return
-                keys = []
-                for r in got:
-                    if r.movements != piece.movements:
-                        continue  # a reading that split the piece differently can't be combined bar by bar
-                    key = f"{folder}/reading-{r.dpi}.mxl"
-                    self.blobs.put(key, r.mxl, "application/vnd.recordare.musicxml")
-                    keys.append(key)
-                piece.reading_keys = keys
-                piece.error = None if keys else "Reading it again didn't give another usable version."
-            except RecognitionError as e:
-                piece.error = str(e)
-            except Exception:
-                if self.stopping:
-                    return
-                log.exception("reading piece %s again failed", piece_id)
-                piece.error = "Something went wrong while reading this file again."
+            key, movements = piece.original_key, piece.movements
+
+        # 2. Work, no session
+        data = self.blobs.get(key)
+        folder = key.rsplit("/", 1)[0]
+        new_keys: list[str] | None = None  # None: leave reading_keys as they are
+        try:
+            got = self.reader(self.settings, data, ".pdf", tuple(self.settings.omr_dpis[1:]))
+            if self.stopping:
+                return
+            new_keys = []
+            for r in got:
+                if r.movements != movements:
+                    continue  # a reading that split the piece differently can't be combined bar by bar
+                k = f"{folder}/reading-{r.dpi}.mxl"
+                self.blobs.put(k, r.mxl, "application/vnd.recordare.musicxml")
+                new_keys.append(k)
+            error = None if new_keys else "Reading it again didn't give another usable version."
+        except RecognitionError as e:
+            error = str(e)
+        except Exception:
+            if self.stopping:
+                return
+            log.exception("reading piece %s again failed", piece_id)
+            error = "Something went wrong while reading this file again."
+
+        # 3. Save
+        with self.sessions() as s:
+            piece = s.get(Piece, piece_id)
+            if not piece or not piece.rereading:
+                return
+            if new_keys is not None:
+                piece.reading_keys = new_keys
+            piece.error = error
             piece.rereading = False
             s.commit()

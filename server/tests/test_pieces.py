@@ -93,7 +93,8 @@ def test_refuses_empty_and_too_large_files(settings):
 def test_file_names_cannot_reach_outside_the_store(client):
     p = upload(client, "../../etc/passwd.xml", XML).json()
     assert p["originalName"] == "passwd.xml"
-    piece = client.app.state.db.sessions().get(Piece, p["id"])
+    with client.app.state.db.sessions() as s:
+        piece = s.get(Piece, p["id"])
     assert piece.original_key == f"users/local/pieces/{p['id']}/original.xml"
 
 
