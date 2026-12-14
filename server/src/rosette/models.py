@@ -3,7 +3,7 @@
 import time
 import uuid
 
-from sqlalchemy import JSON, Boolean, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -28,7 +28,7 @@ class Piece(Base):
     title: Mapped[str] = mapped_column(String(200))
     composer: Mapped[str] = mapped_column(String(200), default="")
     original_name: Mapped[str] = mapped_column(String(255))
-    original_size: Mapped[int] = mapped_column(Integer)
+    original_size: Mapped[int] = mapped_column(BigInteger)
     original_key: Mapped[str] = mapped_column(String(400))
     # the MusicXML to show; for a PDF, the best single reading (the others are combined bar by bar in the app)
     score_key: Mapped[str | None] = mapped_column(String(400), nullable=True)
@@ -38,12 +38,12 @@ class Piece(Base):
     # "reading" (recognition running), "ready" or "failed"
     status: Mapped[str] = mapped_column(String(16), default="ready")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
-    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
-    opened_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=now_ms, onupdate=now_ms)
+    opened_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # the user's fingering choices per part (locks, pins, pitch fixes, added notes) and when they were saved
     choices: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    choices_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    choices_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # how the piece is set up: style, tuning, capo, highest fret, octave, part shown...
     settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # shown in the library: how many guitar parts and bars (recorded when the piece is first opened)
@@ -55,7 +55,7 @@ class Piece(Base):
     # a PDF being read again at more resolutions (the piece stays usable meanwhile)
     rereading: Mapped[bool] = mapped_column(Boolean, default=False)
     # removed from the library (kept, so it can be restored)
-    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deleted_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # the list (group) it is in, in the library; none: not in a list
     list_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
@@ -73,7 +73,7 @@ class PieceGroup(Base):
     name: Mapped[str] = mapped_column(String(120))
     # the order lists are shown in (smallest first)
     position: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
 
 
 class PracticeSession(Base):
@@ -91,7 +91,7 @@ class PracticeSession(Base):
     piece_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     seconds: Mapped[int] = mapped_column(Integer, default=0)
     data: Mapped[dict] = mapped_column(JSON)
-    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=now_ms, onupdate=now_ms)
 
     __table_args__ = (Index("ix_practice_user_day", "user_id", "day"),)
 
@@ -109,7 +109,7 @@ class LearningEntry(Base):
     title: Mapped[str] = mapped_column(String(200))  # the piece's name (kept if the piece is removed)
     piece_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
 
     __table_args__ = (Index("ix_learning_user_day", "user_id", "day"),)
 
@@ -135,14 +135,14 @@ class Book(Base):
     title: Mapped[str] = mapped_column(String(200))
     short: Mapped[str] = mapped_column(String(40))
     file_key: Mapped[str] = mapped_column(String(400))
-    size: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(BigInteger)
     pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
     template: Mapped[str | None] = mapped_column(String(32), nullable=True)
     exercises: Mapped[list] = mapped_column(JSON, default=list)
     source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
-    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
-    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=now_ms, onupdate=now_ms)
+    deleted_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class Recording(Base):
@@ -158,12 +158,12 @@ class Recording(Base):
     title: Mapped[str] = mapped_column(String(200))
     name: Mapped[str] = mapped_column(String(120), default="")
     audio_key: Mapped[str] = mapped_column(String(400))
-    size: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(BigInteger)
     duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
     overall: Mapped[int | None] = mapped_column(Integer, nullable=True)
     meta: Mapped[dict] = mapped_column(JSON)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
-    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    deleted_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     __table_args__ = (Index("ix_recordings_user_piece", "user_id", "piece_id"),)
 
@@ -191,12 +191,12 @@ class UserRow(Base):
     terms: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # billing later: a plan name and when it ends (ms); features list which plans include them
     plan: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    plan_ends: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    plan_ends: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
-    last_login: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    last_login: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # removed by an admin: can't sign in; their data is kept
-    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deleted_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class AuthSession(Base):
@@ -207,9 +207,9 @@ class AuthSession(Base):
 
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(32), index=True)
-    created_at: Mapped[int] = mapped_column(Integer, default=now_ms)
-    expires_at: Mapped[int] = mapped_column(Integer)
-    last_seen: Mapped[int] = mapped_column(Integer, default=now_ms)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    expires_at: Mapped[int] = mapped_column(BigInteger)
+    last_seen: Mapped[int] = mapped_column(BigInteger, default=now_ms)
     user_agent: Mapped[str] = mapped_column(String(200), default="")
 
 
@@ -223,7 +223,7 @@ class SharedBook(Base):
     title: Mapped[str] = mapped_column(String(200))
     short: Mapped[str] = mapped_column(String(40))
     file_key: Mapped[str] = mapped_column(String(400))
-    size: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(BigInteger)
     pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
     template: Mapped[str | None] = mapped_column(String(32), nullable=True)
     exercises: Mapped[list] = mapped_column(JSON, default=list)
@@ -231,7 +231,7 @@ class SharedBook(Base):
     from_user: Mapped[str] = mapped_column(String(32))
     from_book: Mapped[str] = mapped_column(String(48))
     shared_by: Mapped[str] = mapped_column(String(32))
-    shared_at: Mapped[int] = mapped_column(Integer, default=now_ms)
+    shared_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
     rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -243,4 +243,4 @@ class SiteSetting(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON, default=dict)
-    updated_at: Mapped[int] = mapped_column(Integer, default=now_ms, onupdate=now_ms)
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=now_ms, onupdate=now_ms)
