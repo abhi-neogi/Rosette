@@ -1,7 +1,9 @@
+import os
 from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, make_url, text
 
 from rosette.config import Settings
 from rosette.main import create_app
@@ -11,8 +13,23 @@ ADMIN_PASSWORD = "admin-test-pass"
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(data_dir=tmp_path / "data", web_dist=tmp_path / "no-web", audiveris_path="",
-                    admin_password=ADMIN_PASSWORD, _env_file=None)  # fmt: skip
+    common = dict(data_dir=tmp_path / "data", web_dist=tmp_path / "no-web",
+                  audiveris_path="",
+                  admin_password=ADMIN_PASSWORD, _env_file=None) # fmt: skip
+    test_db_url = os.environ.get("ROSETTE_TEST_DATABASE_URL")
+    if test_db_url is None:
+        return Settings(**common)  # SQLite file in tmp_path, as earlier
+    db_name = make_url(test_db_url).database or ""
+    if not db_name.endswith("_test"):
+        raise RuntimeError(f"ROSETTE_TEST_DATABASE_URL must name a *_test dataabse, not {db_name!r}")
+
+    #Empty schema for each test. Migration is run after this
+    engine = create_engine(test_db_url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    return Settings(**common, database_url=test_db_url)
 
 
 @pytest.fixture
