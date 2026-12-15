@@ -4,16 +4,18 @@ The schema is created and changed by Alembic migrations (server/migrations), nev
 so a database can always be brought up to date safely.
 """
 
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, make_url
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import Settings
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
+log = logging.getLogger("rosette.db")
 
 
 class Base(DeclarativeBase):
@@ -22,6 +24,7 @@ class Base(DeclarativeBase):
 
 def make_engine(settings: Settings) -> Engine:
     url = settings.sqlalchemy_url
+    log.info("Connecting to database: %s", make_url(url).render_as_string(hide_password=True))
     if url.startswith("sqlite"):
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         engine = create_engine(url, connect_args={"check_same_thread": False})
