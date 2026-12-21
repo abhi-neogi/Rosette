@@ -15,7 +15,7 @@ ADMIN_PASSWORD = "admin-test-pass"
 def settings(tmp_path):
     common = dict(data_dir=tmp_path / "data", web_dist=tmp_path / "no-web",
                   audiveris_path="",
-                  admin_password=ADMIN_PASSWORD, _env_file=None) # fmt: skip
+                  admin_password=ADMIN_PASSWORD, _env_file=None)  # fmt: skip
     test_db_url = os.environ.get("ROSETTE_TEST_DATABASE_URL")
     if test_db_url is None:
         return Settings(**common)  # SQLite file in tmp_path, as earlier
